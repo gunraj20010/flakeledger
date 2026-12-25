@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Flaky Playwright tests: detect, price and quarantine them — FlakeLedger</title>
+<meta name="description" content="Detect flaky Playwright tests from the JUnit XML your CI already writes, rank them by rerun minutes burned, and quarantine the worst before they block merges. Setup code included.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I get JUnit XML out of Playwright?","acceptedAnswer":{"@type":"Answer","text":"Add the built-in junit reporter in playwright.config.ts: reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]. Or run with --reporter=junit and set PLAYWRIGHT_JUNIT_OUTPUT_NAME to the file name."}},
+{"@type":"Question","name":"Do Playwright retries hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails and then passes on retry ends green, so one run's final result may not show the flake. Comparing outcomes across many runs still catches tests that sometimes fail outright, and the retry time itself is part of the cost."}},
+{"@type":"Question","name":"How many runs do I need before quarantining a Playwright test?","acceptedAnswer":{"@type":"Answer","text":"At least a handful. FlakeLedger only suggests quarantining after 5 or more runs with a fail rate of 10% or more, and ranks candidates by wasted minutes so the expensive flakes go first."}}]}
+</script></head><body>
+<h1>Flaky Playwright tests: detect, price and quarantine them</h1>
+<p>Browser tests flake for boring reasons: a wait that is usually long
+enough, a network call that is usually fast, shared state that usually
+resets. Playwright retries soften the pain — the build goes green — but
+they also hide the bill. Every retry and every rerun is CI minutes, and
+nobody can tell you which three tests account for most of it. The JUnit
+XML your CI can already write is enough to find out.</p>
+
+<h2>1. Make Playwright write JUnit XML</h2>
+<p>Playwright has a built-in <code>junit</code> reporter. Add it next to
+your normal reporter in <code>playwright.config.ts</code>:</p>
+<pre>import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  reporter: [
+    ['list'],
+    ['junit', { outputFile: 'test-results/junit.xml' }],
+  ],
+});</pre>
+<p>Or from the command line, where the file name comes from an
+environment variable:</p>
+<pre>PLAYWRIGHT_JUNIT_OUTPUT_NAME=junit.xml npx playwright test --reporter=junit</pre>
+<p>Keep one file per CI run — upload it as a build artifact, or restore
+the last 10–50 runs' files before the analysis step. One run can never
+prove flakiness; history is the whole method
+(<a href="how-to-find-flaky-tests.html">how to find flaky tests in CI</a>).</p>
+
+<h2>2. Rank flakes by cost, not fail rate</h2>
+<p>A test is flaky only if it both passes and fails across runs. Rank the
+flaky ones by estimated waste — flaky failures × average test time,
+assuming one rerun per flaky failure — because a slow checkout test
+failing a third of the time blocks more merges than a fast test failing
+most of the time. Playwright suites are exactly where this bites: browser
+tests are slow, so each flake is expensive.</p>
+
+<h2>Worked example (synthetic data)</h2>
+<p>Ten synthetic runs of a Playwright suite. Note the ranking: the
+highest fail rate is last, because it is cheap.</p>
+<table>
+<tr><th>Test</th><th>Runs</th><th>Fails</th><th>Fail rate</th><th>Avg s</th><th>Wasted min (est)</th></tr>
+<tr><td><code>checkout.spec.ts::pays with saved card</code></td><td>10</td><td>4</td><td>40%</td><td>90.0</td><td>6.00</td></tr>
+<tr><td><code>auth.spec.ts::logs in with SSO</code></td><td>10</td><td>3</td><td>30%</td><td>45.0</td><td>2.25</td></tr>
+<tr><td><code>search.spec.ts::filters by price</code></td><td>10</td><td>6</td><td>60%</td><td>12.0</td><td>1.20</td></tr>
+</table>
+<p>Fix or quarantine <code>pays with saved card</code> first. That is the
+whole point of a ledger: your flake budget goes where the minutes are.
+What those minutes cost at GitHub's rates:
+<a href="github-actions-cost-calculator.html">GitHub Actions cost calculator</a>.</p>
+
+<h2>3. Run it in GitHub Actions</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results-history/*.xml"</pre>
+<p>FlakeLedger is a free, open-source GitHub Action. It reads JUnit
+results only — no source code, logs or secrets leave your repo — writes
+the ranked waste report to your job summary, and emits a quarantine JSON
+listing candidates (5+ runs, 10%+ fail rate). Flat pricing $19/$49/$99
+for private repos, never per committer.</p>
+<p>Two honest caveats. First, detection needs history, so feed it JUnit
+files from several runs, not just the current one. Second, Playwright
+retries mask within-run flakes: a test that fails then passes on retry
+ends green in that run's results. Cross-run history still catches tests
+that sometimes fail outright, but if you want the retry cost visible too,
+keep retries low in CI (one is common) rather than papering over flakes
+with three.</p>
+
+<h2>4. Quarantine, don't delete</h2>
+<p>Quarantined tests keep running and reporting; they just stop blocking
+merges while you fix them. Wiring the quarantine JSON into Playwright
+(for example tagging listed tests so their failures don't fail the job)
+is a small script in your own workflow — FlakeLedger deliberately does
+not edit your tests. Give every quarantined test an owner and an expiry
+date. Full method:
+<a href="quarantine-flaky-tests.html">how to quarantine flaky tests without deleting them</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How do I get JUnit XML out of Playwright?</h3>
+<p>Add <code>['junit', { outputFile: 'test-results/junit.xml' }]</code> to
+the <code>reporter</code> array in <code>playwright.config.ts</code>, or
+use <code>--reporter=junit</code> with
+<code>PLAYWRIGHT_JUNIT_OUTPUT_NAME</code> set.</p>
+<h3>Do retries hide flaky tests?</h3>
+<p>Partly — a fail-then-pass retry ends green. Comparing outcomes across
+many runs still catches the tests that sometimes fail outright.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs inside your CI and reads test
+results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
