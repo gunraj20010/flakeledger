@@ -40,10 +40,24 @@ inputs:
   github-token:
     description: Token for pr-comment; pass secrets.GITHUB_TOKEN
     default: ""
+outputs:
+  flaky-count:
+    description: Number of flaky tests detected (both passed and failed across the runs)
+    value: ${{ steps.flakeledger.outputs.flaky-count }}
+  quarantine-count:
+    description: Number of quarantine candidates (flaky, fail rate >= 10%, >= 5 runs)
+    value: ${{ steps.flakeledger.outputs.quarantine-count }}
+  wasted-minutes-est:
+    description: Estimated CI minutes wasted on flaky reruns (one rerun per flaky failure, test time only)
+    value: ${{ steps.flakeledger.outputs.wasted-minutes-est }}
+  wasted-usd-est:
+    description: Estimated USD cost of that waste at the configured minute rate
+    value: ${{ steps.flakeledger.outputs.wasted-usd-est }}
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: flakeledger
+      shell: bash
       env:
         FL_MINUTE_RATE: ${{ inputs.minute-rate }}
         FL_UPLOAD: ${{ inputs.upload }}

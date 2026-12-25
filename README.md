@@ -25,6 +25,23 @@ The Action writes a waste report to the job summary and a
 `flakeledger-quarantine.json` your workflow can read to skip known flakes
 without deleting them.
 
+## Outputs: gate or notify on waste
+
+Give the step an `id` and later steps can read the headline numbers —
+numeric only, no test names:
+
+```yaml
+- id: flakeledger
+  uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"
+- if: ${{ fromJSON(steps.flakeledger.outputs.wasted-minutes-est) > 30 }}
+  run: echo "::warning::Flaky tests wasted ${{ steps.flakeledger.outputs.wasted-minutes-est }} CI minutes (est. $${{ steps.flakeledger.outputs.wasted-usd-est }})"
+```
+
+Outputs: `flaky-count`, `quarantine-count`, `wasted-minutes-est`,
+`wasted-usd-est`.
+
 ## Payload preview, opt-in upload, hash mode
 
 By default the Action is a dry-run: it prints the exact upload payload —

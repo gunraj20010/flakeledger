@@ -52,6 +52,31 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0):
     rows.sort(key=lambda r: (-r["flaky"], -r["wasted_minutes_est"], -r["fails"]))
     return rows
 
+def summary_outputs(rows):
+    """Machine-readable headline numbers for $GITHUB_OUTPUT, so later
+    workflow steps can gate or notify (e.g. fail if waste > budget).
+    Values are numeric strings only; no test names, so nothing sensitive
+    can leak into outputs."""
+    flaky = [r for r in rows if r["flaky"]]
+    quarantine = [r for r in flaky
+                  if r["fail_rate"] >= 0.10 and r["runs"] >= 5]
+    return {
+        "flaky-count": str(len(flaky)),
+        "quarantine-count": str(len(quarantine)),
+        "wasted-minutes-est": f"{sum(r['wasted_minutes_est'] for r in flaky):.2f}",
+        "wasted-usd-est": f"{sum(r['wasted_usd_est'] for r in flaky):.4f}",
+    }
+
+def write_github_outputs(rows, path):
+    """Append summary_outputs() to a $GITHUB_OUTPUT file. No-op if unset."""
+    if not path:
+        return {}
+    outputs = summary_outputs(rows)
+    with open(path, "a") as fh:
+        for key, value in outputs.items():
+            fh.write(f"{key}={value}\n")
+    return outputs
+
 ATTRIBUTION = ("_By [FlakeLedger](https://github.com/gunraj20010/flakeledger) — "
                "price flaky tests in reruns and CI minutes. "
                "Free Action: `uses: gunraj20010/flakeledger@v1`_")
@@ -311,6 +336,7 @@ def main(argv=None):
                    help="flake probability at/above which a failure is 'likely-flake' (default 0.10)")
     a = p.parse_args(argv)
     rows = analyse(a.junit, a.minute_rate)
+    write_github_outputs(rows, os.environ.get("GITHUB_OUTPUT", ""))
     if a.quarantine:
         import datetime
         today = datetime.date.today()

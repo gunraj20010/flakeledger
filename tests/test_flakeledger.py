@@ -145,5 +145,41 @@ class TestHashMode(unittest.TestCase):
         self.assertNotIn("customer", json.dumps(recs))
         self.assertTrue(recs[0]["test_id"].startswith("sha256:"))
 
+class TestGithubOutputs(unittest.TestCase):
+    def test_outputs_are_numeric_and_correct(self):
+        d = tempfile.mkdtemp()
+        files = [write_run(d, i, [("Suite", "test_flaky", s, 60.0),
+                                  ("Suite", "test_ok", "pass", 10.0)])
+                 for i, s in enumerate(
+                     ["pass", "fail", "pass", "fail", "pass", "fail"])]
+        rows = flakeledger.analyse(files, minute_rate=0.01)
+        out = flakeledger.summary_outputs(rows)
+        self.assertEqual(out["flaky-count"], "1")
+        self.assertEqual(out["quarantine-count"], "1")
+        self.assertEqual(out["wasted-minutes-est"], "3.00")  # 3 fails x 60s
+        self.assertEqual(out["wasted-usd-est"], "0.0300")
+        self.assertNotIn("test_flaky", json.dumps(out))
+
+    def test_write_github_outputs_appends_and_noops(self):
+        self.assertEqual(flakeledger.write_github_outputs([], ""), {})
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "out.txt")
+        with open(path, "w") as fh:
+            fh.write("existing=1\n")
+        flakeledger.write_github_outputs([], path)
+        with open(path) as fh:
+            body = fh.read()
+        self.assertIn("existing=1\n", body)
+        self.assertIn("flaky-count=0\n", body)
+
+    def test_action_yml_declares_outputs(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
+        with open(path) as fh:
+            yml = fh.read()
+        for key in ("flaky-count", "quarantine-count",
+                    "wasted-minutes-est", "wasted-usd-est"):
+            self.assertIn(f"steps.flakeledger.outputs.{key}", yml)
+
+
 if __name__ == "__main__":
     unittest.main()
