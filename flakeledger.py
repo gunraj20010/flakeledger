@@ -272,6 +272,8 @@ def main(argv=None):
     p.add_argument("--minute-rate", type=float, default=0.006, help="USD per CI minute (default GitHub Linux approx)")
     p.add_argument("--json", action="store_true", help="emit JSON instead of markdown")
     p.add_argument("--quarantine", metavar="FILE", help="write quarantine candidate list as JSON")
+    p.add_argument("--quarantine-days", type=int, default=14, help="quarantine expiry in days (default 14); expired entries must be fixed or renewed")
+    p.add_argument("--quarantine-owner", default="", help="owner recorded on quarantine entries (team or person)")
     p.add_argument("--preview", action="store_true",
                    help="dry-run: print the exact 9-field upload payload and send nothing (default behaviour unless --upload)")
     p.add_argument("--payload-file", metavar="FILE", default="flakeledger-payload.json",
@@ -300,7 +302,13 @@ def main(argv=None):
     a = p.parse_args(argv)
     rows = analyse(a.junit, a.minute_rate)
     if a.quarantine:
-        q = [r["test"] for r in rows if r["flaky"] and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
+        import datetime
+        today = datetime.date.today()
+        q = [{"test": r["test"], "owner": a.quarantine_owner,
+              "quarantined_on": today.isoformat(),
+              "expires_on": (today + datetime.timedelta(days=a.quarantine_days)).isoformat(),
+              "fail_rate": r["fail_rate"], "runs": r["runs"]}
+             for r in rows if r["flaky"] and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
         with open(a.quarantine, "w") as fh:
             json.dump({"quarantine": q}, fh, indent=2)
     print(json.dumps(rows, indent=2) if a.json else report_md(rows, len(a.junit)))
