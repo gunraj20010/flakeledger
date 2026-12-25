@@ -63,7 +63,7 @@ class TestAnalyse(unittest.TestCase):
         out = os.path.join(self.dir, "q.json")
         flakeledger.main([*files, "--quarantine", out])
         with open(out) as fh:
-            self.assertEqual(json.load(fh)["quarantine"], ["Suite::test_flaky"])
+            q=json.load(fh)["quarantine"]; self.assertEqual([e["test"] for e in q], ["Suite::test_flaky"]); self.assertIn("expires_on", q[0])
 
     def test_quarantine_needs_five_runs(self):
         # Flaky and 25% fail rate, but only 4 runs: not quarantined.
