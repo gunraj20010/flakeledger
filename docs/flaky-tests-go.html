@@ -1,0 +1,77 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Flaky Go tests in GitHub Actions: a field guide — FlakeLedger</title>
+<meta name="description" content="Find flaky Go tests from JUnit history in GitHub Actions, rank them by rerun minutes burned, and quarantine the worst. gotestsum JUnit setup included.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I get JUnit XML out of go test?","acceptedAnswer":{"@type":"Answer","text":"go test has no built-in JUnit reporter. Use gotestsum: gotestsum --junitfile test-results/junit.xml -- -count=1 ./... Keep one file per CI run so outcomes can be compared across runs."}},
+{"@type":"Question","name":"Why do Go tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: data races that only surface under load, tests sharing ports or temp files while running in parallel, map iteration order, real clocks and sleeps, and context timeouts tuned for a fast laptop."}},
+{"@type":"Question","name":"Does the Go test cache hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"It can. A cached pass is replayed without rerunning the test, so a flaky test may look stable. Run with -count=1 in CI to disable result caching for the packages under test."}}]}
+</script>
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-go.html">
+</head><body>
+<h1>Flaky Go tests in GitHub Actions: a field guide</h1>
+<p>Go suites flake in familiar ways: a race that only loses under load, two
+parallel tests binding the same port, an assertion that assumes map
+iteration order, a <code>time.Sleep</code> that is generous on a laptop and
+stingy on a busy runner. One red run proves nothing. JUnit XML from your
+existing runs, compared across history, tells you which tests flip, how
+often, and what each flip costs in reruns and minutes.</p>
+
+<h2>1. Make <code>go test</code> write JUnit XML</h2>
+<p><code>go test</code> has no built-in JUnit reporter, so use
+<a href="https://github.com/gotestyourself/gotestsum">gotestsum</a>:</p>
+<pre>go install gotest.tools/gotestsum@latest
+mkdir -p test-results
+gotestsum --junitfile test-results/junit.xml -- -count=1 ./...</pre>
+<p><code>-count=1</code> matters: without it, a cached pass is replayed
+without rerunning the test, and a flaky test can look stable for weeks.
+Keep one XML file per CI run — upload it as a build artefact, or restore
+the last 10–50 runs' files before the analysis step. History is the whole
+method (<a href="how-to-find-flaky-tests.html">how to find flaky tests in
+CI</a>). If you shard packages across jobs, write one XML per shard so
+test names stay attributable.</p>
+
+<h2>2. Rank flakes by cost, not fail rate</h2>
+<p>A test is flaky only if it both passes and fails across runs. Rank the
+flaky ones by estimated waste — flaky failures × average test time,
+assuming one rerun per flaky failure — so you fix the three tests that
+burn the most minutes first, not the three that merely annoy you most.
+Price the reruns with the
+<a href="github-actions-cost-calculator.html">GitHub Actions cost
+calculator</a>. Then hunt causes in order: run the worst offender with
+<code>-race -count=20</code> locally, check for shared ports, files and
+globals between parallel tests, and replace sleeps with polling on a
+condition.</p>
+
+<h2>3. Run FlakeLedger on the history</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"</pre>
+<p>The Action writes a waste report to the job summary and a quarantine
+JSON your workflow can read to skip known flakes without deleting them.
+Test results only — no source code, logs or secrets leave your repo, and
+by default it sends nothing at all: it previews the exact payload first.
+Give every quarantined test an owner and an expiry date. Full method:
+<a href="quarantine-flaky-tests.html">how to quarantine flaky tests
+without deleting them</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How do I get JUnit XML out of <code>go test</code>?</h3>
+<p>Use gotestsum, as above. It wraps <code>go test</code>, keeps the
+normal output readable, and writes the JUnit file alongside.</p>
+<h3>Why do tests pass locally but flake in CI?</h3>
+<p>Data races under load, shared ports or temp files between parallel
+tests, map iteration order, real clocks, and slower runners breaking
+timing assumptions. <code>-race</code> and <code>-shuffle=on</code>
+surface several of these before CI does.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs inside your CI and reads test
+results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="flaky-tests-pytest.html">Flaky pytest tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
