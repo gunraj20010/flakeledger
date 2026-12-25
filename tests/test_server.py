@@ -7,10 +7,11 @@ from http.server import ThreadingHTTPServer
 
 BASE = None
 
-def req(method, path, body=None, ctype="application/json"):
+def req(method, path, body=None, ctype="application/json", headers=None):
     data = json.dumps(body).encode() if body is not None else None
-    r = urllib.request.Request(BASE + path, data=data, method=method,
-                               headers={"Content-Type": ctype} if data else {})
+    h = {"Content-Type": ctype} if data else {}
+    h.update(headers or {})
+    r = urllib.request.Request(BASE + path, data=data, method=method, headers=h)
     try:
         with urllib.request.urlopen(r) as resp:
             return resp.status, resp.read().decode()
@@ -77,6 +78,64 @@ class TestServer(unittest.TestCase):
         self.assertEqual(req("GET", "/nope")[0], 404)
         code, body = req("GET", "/report/unknown/repo?format=json")
         self.assertEqual(json.loads(body)["runs_analysed"], 0)
+
+class TestHardening(unittest.TestCase):
+    """API-key auth + per-IP rate limit. Restores globals after each test."""
+    @classmethod
+    def setUpClass(cls):
+        # Reuse TestServer's httpd if it ran; otherwise start our own.
+        if BASE is None:
+            TestServer.setUpClass()
+
+    def setUp(self):
+        self.saved = (server.API_KEY, server.INGEST_TOKEN,
+                      server.RATE_LIMIT, server.RATE_WINDOW_SECS)
+        server.reset_rate_limits()
+
+    def tearDown(self):
+        (server.API_KEY, server.INGEST_TOKEN,
+         server.RATE_LIMIT, server.RATE_WINDOW_SECS) = self.saved
+        server.reset_rate_limits()
+
+    def test_api_key_required_when_configured(self):
+        server.API_KEY = "test-key-123"
+        self.assertEqual(req("POST", "/ingest", synthetic_run(500, False))[0], 401)
+        self.assertEqual(req("GET", "/report/synthetic/demo")[0], 401)
+        self.assertEqual(req("GET", "/health")[0], 200)  # health stays public
+        ok = {"X-FlakeLedger-Api-Key": "test-key-123"}
+        self.assertEqual(req("POST", "/ingest", synthetic_run(500, False),
+                             headers=ok)[0], 201)
+        bearer = {"Authorization": "Bearer test-key-123"}
+        self.assertEqual(req("GET", "/report/synthetic/demo?format=json",
+                             headers=bearer)[0], 200)
+        bad = {"X-FlakeLedger-Api-Key": "wrong"}
+        self.assertEqual(req("GET", "/report/synthetic/demo", headers=bad)[0], 401)
+
+    def test_legacy_ingest_token_still_works(self):
+        server.INGEST_TOKEN = "legacy-token"
+        self.assertEqual(req("POST", "/ingest", synthetic_run(501, False))[0], 401)
+        ok = {"X-FlakeLedger-Token": "legacy-token"}
+        self.assertEqual(req("POST", "/ingest", synthetic_run(501, False),
+                             headers=ok)[0], 201)
+
+    def test_rate_limit_429_with_retry_after(self):
+        server.RATE_LIMIT = 3
+        server.reset_rate_limits()
+        codes = [req("GET", "/report/synthetic/demo?format=json")[0]
+                 for _ in range(4)]
+        self.assertEqual(codes, [200, 200, 200, 429])
+        # health is not rate limited
+        self.assertEqual(req("GET", "/health")[0], 200)
+
+    def test_rate_limit_window_unit(self):
+        server.RATE_LIMIT = 2; server.RATE_WINDOW_SECS = 60
+        server.reset_rate_limits()
+        self.assertFalse(server.rate_limited("1.2.3.4", now=1000.0)[0])
+        self.assertFalse(server.rate_limited("1.2.3.4", now=1001.0)[0])
+        limited, retry = server.rate_limited("1.2.3.4", now=1002.0)
+        self.assertTrue(limited); self.assertGreaterEqual(retry, 1)
+        self.assertFalse(server.rate_limited("5.6.7.8", now=1002.0)[0])  # per-IP
+        self.assertFalse(server.rate_limited("1.2.3.4", now=1061.0)[0])  # window slid
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

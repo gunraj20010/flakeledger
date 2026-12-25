@@ -52,6 +52,52 @@ Built in public by a young founder in Delhi, operated with an AI agent.
 Metrics, pricing and roadmap are public. If the numbers are bad, you will
 see that too.
 
+## PR verdict comment: "is this red real?"
+
+Opt in and FlakeLedger posts **one** comment on the pull request — updated
+in place on every run, never a new comment per push — judging each failing
+test against its history:
+
+```yaml
+permissions:
+  pull-requests: write
+steps:
+  - uses: gunraj20010/flakeledger@v1
+    with:
+      junit-glob: "test-results/*.xml"   # oldest first; last file = this run
+      pr-comment: "true"                 # default "false"
+      github-token: ${{ secrets.GITHUB_TOKEN }}
+      # history-file: "flakeledger-history.json"  # optional; default: all files except the last
+      # flake-threshold: "0.10"                   # optional
+```
+
+Verdicts, from deterministic statistics over test results only:
+
+- 🟡 **Probably not real** — every failing test is a known flake
+  (flake probability ≥ threshold over ≥5 history runs). Rerun is reasonable.
+- 🔴 **Probably real** — a failing test never failed before, fails every
+  run, or rarely flakes. Read it before rerunning.
+- ⚪ **Unknown** — under 5 history runs; not enough evidence.
+- ✅ **No red** — all tests passed.
+
+Flake probability = `2 × min(fails, passes) / runs` over history: 0 for a
+test that never flakes, near 1 for a coin-flip test. The history file may
+be analyse rows (`[{"test","runs","fails","passes"}]`) or payload records
+(`[{"test_id","status"}]`). If the token or PR number is missing, the
+comment is skipped with a warning — it never fails your build.
+
+## Hosted server hardening
+
+`server.py` (ingest + report) supports, via environment:
+
+- `FLAKELEDGER_API_KEY` — when set, `/ingest` and `/report/...` require
+  `X-FlakeLedger-Api-Key: <key>` (or `Authorization: Bearer <key>`);
+  `/health` stays public. Legacy `FLAKELEDGER_INGEST_TOKEN` /
+  `X-FlakeLedger-Token` still works. Comparisons are constant-time.
+- `FLAKELEDGER_RATE_LIMIT` (default 120) requests per
+  `FLAKELEDGER_RATE_WINDOW_SECS` (default 60) per IP on data endpoints;
+  excess returns `429` with `Retry-After`.
+
 ## Waste reports and weekly digest
 
 `tools/waste_report_page.py` renders a public CI waste-report page ([example, synthetic data](https://gunraj20010.github.io/flakeledger/waste-report-example.html)); `tools/weekly_digest.py` renders a weekly markdown digest; `tools/make_badge.py` regenerates the metrics badge from `docs/metrics.json`.

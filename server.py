@@ -15,12 +15,14 @@ or logs cannot be smuggled in by accident):
   {"repo":"owner/name","run_id":"123","commit":"abc","branch":"main",
    "tests":[{"id":"pkg.Class::test_x","status":"pass|fail|skip","seconds":1.2}]}
 """
+import hmac
 import html
 import json
 import os
 import re
 import sqlite3
 import threading
+import time
 from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
@@ -36,7 +38,45 @@ TEST_FIELDS = {"id", "status", "seconds"}
 
 DB_PATH = os.environ.get("FLAKELEDGER_DB", os.path.join(os.path.dirname(__file__), "flakeledger.db"))
 INGEST_TOKEN = os.environ.get("FLAKELEDGER_INGEST_TOKEN", "")
+API_KEY = os.environ.get("FLAKELEDGER_API_KEY", "")
+RATE_LIMIT = int(os.environ.get("FLAKELEDGER_RATE_LIMIT", "120"))  # req/window/IP
+RATE_WINDOW_SECS = float(os.environ.get("FLAKELEDGER_RATE_WINDOW_SECS", "60"))
 _lock = threading.Lock()
+_rate_lock = threading.Lock()
+_rate_hits = {}  # ip -> [timestamps]
+
+
+def rate_limited(ip, now=None):
+    """Sliding-window per-IP limit. Returns (limited, retry_after_secs)."""
+    now = time.monotonic() if now is None else now
+    with _rate_lock:
+        hits = [t for t in _rate_hits.get(ip, []) if now - t < RATE_WINDOW_SECS]
+        if len(hits) >= RATE_LIMIT:
+            _rate_hits[ip] = hits
+            return True, max(1, int(RATE_WINDOW_SECS - (now - hits[0])) + 1)
+        hits.append(now)
+        _rate_hits[ip] = hits
+        return False, 0
+
+
+def reset_rate_limits():
+    with _rate_lock:
+        _rate_hits.clear()
+
+
+def authorised(headers):
+    """True if no key configured, or the request carries the API key
+    (X-FlakeLedger-Api-Key or Authorization: Bearer) or the legacy
+    ingest token. Constant-time comparison."""
+    if not API_KEY and not INGEST_TOKEN:
+        return True
+    candidates = [headers.get("X-FlakeLedger-Api-Key") or "",
+                  headers.get("X-FlakeLedger-Token") or ""]
+    auth = headers.get("Authorization") or ""
+    if auth.lower().startswith("bearer "):
+        candidates.append(auth[7:].strip())
+    return any(c and hmac.compare_digest(c, secret)
+               for c in candidates for secret in (API_KEY, INGEST_TOKEN) if secret)
 
 
 def db():
@@ -171,20 +211,37 @@ Estimated rerun waste: <strong>{d['wasted_minutes_est']} minutes (${d['wasted_us
 class Handler(BaseHTTPRequestHandler):
     server_version = "FlakeLedger/0.1"
 
-    def _send(self, code, body, ctype="application/json"):
+    def _send(self, code, body, ctype="application/json", extra_headers=None):
         data = body if isinstance(body, bytes) else body.encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Content-Type-Options", "nosniff")
+        for k, v in (extra_headers or {}).items():
+            self.send_header(k, str(v))
         self.end_headers()
         self.wfile.write(data)
+
+    def _guard(self):
+        """Rate limit + API-key auth for data endpoints. True if allowed."""
+        limited, retry = rate_limited(self.client_address[0])
+        if limited:
+            self._send(429, json.dumps({"error": "rate limit exceeded"}),
+                       extra_headers={"Retry-After": retry})
+            return False
+        if not authorised(self.headers):
+            self._send(401, json.dumps(
+                {"error": "bad or missing API key (X-FlakeLedger-Api-Key)"}))
+            return False
+        return True
 
     def do_GET(self):
         u = urlparse(self.path)
         if u.path == "/health":
             return self._send(200, json.dumps({"status": "ok", "service": "flakeledger"}))
         if u.path.startswith("/report/"):
+            if not self._guard():
+                return
             repo = unquote(u.path[len("/report/"):]).strip("/")
             if not REPO_RE.match(repo):
                 return self._send(400, json.dumps({"error": "repo must look like owner/name"}))
@@ -197,8 +254,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if urlparse(self.path).path != "/ingest":
             return self._send(404, json.dumps({"error": "not found"}))
-        if INGEST_TOKEN and self.headers.get("X-FlakeLedger-Token") != INGEST_TOKEN:
-            return self._send(401, json.dumps({"error": "bad or missing ingest token"}))
+        if not self._guard():
+            return
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             return self._send(415, json.dumps({"error": "Content-Type must be application/json"}))
         try:

@@ -2,7 +2,7 @@
 """FlakeLedger: rank flaky tests and wasted CI minutes from JUnit XML runs.
 Runs inside customer CI. No source code, logs or secrets are read or sent.
 Deterministic statistics only; no AI."""
-import argparse, hashlib, json, os, sys, urllib.request
+import argparse, hashlib, json, os, sys, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
@@ -113,6 +113,159 @@ def upload_payload(records, url, timeout=10):
         return resp.status
 
 
+# --- PR comment verdict: "is this red real?" -------------------------------
+PR_COMMENT_MARKER = "<!-- flakeledger:pr-verdict -->"
+MIN_HISTORY_RUNS = 5
+
+def load_history(path):
+    """Load per-test history from a JSON file. Accepts analyse() rows
+    (list, or {"tests": [...]}) or payload records ({"test_id","status"}).
+    Returns {test_id: {"runs","fails","passes"}}."""
+    with open(path) as fh:
+        data = json.load(fh)
+    rows = data.get("tests", []) if isinstance(data, dict) else data
+    hist = {}
+    for r in rows:
+        if "test_id" in r and "status" in r:  # payload record
+            if r["status"] == "skip":
+                continue
+            h = hist.setdefault(r["test_id"], {"runs": 0, "fails": 0, "passes": 0})
+            h["runs"] += 1
+            h["fails" if r["status"] == "fail" else "passes"] += 1
+        elif "test" in r:  # analyse row
+            runs = int(r.get("runs", 0)); fails = int(r.get("fails", 0))
+            hist[r["test"]] = {"runs": runs, "fails": fails,
+                               "passes": int(r.get("passes", runs - fails))}
+    return hist
+
+def history_from_runs(run_files):
+    hist = {}
+    for f in run_files:
+        for tid, (status, _secs) in parse_run(f).items():
+            if status == "skip":
+                continue
+            h = hist.setdefault(tid, {"runs": 0, "fails": 0, "passes": 0})
+            h["runs"] += 1
+            h["fails" if status == "fail" else "passes"] += 1
+    return hist
+
+def flake_probability(h):
+    """P(failure is a flake) estimate: share of history that both passed
+    and failed, scaled by fail rate. 0 if never flaky, None if too little
+    history to judge."""
+    if not h or h["runs"] < MIN_HISTORY_RUNS:
+        return None
+    if h["fails"] == 0 or h["passes"] == 0:
+        return 0.0
+    return round(2 * min(h["fails"], h["passes"]) / h["runs"], 3)
+
+def verdict_for(failing, history, threshold=0.10):
+    """Classify each currently-failing test. Returns (overall, rows).
+    overall: 'green' | 'likely-flake' | 'likely-real' | 'unknown'."""
+    rows = []
+    for tid in failing:
+        h = history.get(tid)
+        prob = flake_probability(h)
+        if prob is None:
+            verdict, why = "unknown", "not enough history (<5 runs)"
+        elif h["fails"] == 0:
+            verdict, why = "likely-real", "never failed in history; new failure"
+        elif h["passes"] == 0:
+            verdict, why = "likely-real", "fails every run; broken, not flaky"
+        elif prob >= threshold:
+            verdict, why = "likely-flake", f"flaky in history ({h['fails']}/{h['runs']} fails)"
+        else:
+            verdict, why = "likely-real", f"rarely flakes ({h['fails']}/{h['runs']} fails)"
+        rows.append({"test": tid, "verdict": verdict, "why": why,
+                     "flake_probability": prob,
+                     "history_runs": h["runs"] if h else 0,
+                     "history_fails": h["fails"] if h else 0})
+    if not rows:
+        overall = "green"
+    elif any(r["verdict"] == "likely-real" for r in rows):
+        overall = "likely-real"
+    elif all(r["verdict"] == "likely-flake" for r in rows):
+        overall = "likely-flake"
+    else:
+        overall = "unknown"
+    return overall, rows
+
+def pr_comment_md(overall, rows, threshold=0.10):
+    head = {
+        "green": "✅ **Is this red real? There is no red.** All tests passed.",
+        "likely-flake": "🟡 **Is this red real? Probably not.** Every failing test is a known flake — a rerun is reasonable, and these belong on the quarantine list.",
+        "likely-real": "🔴 **Is this red real? Probably yes.** At least one failing test is not explained by flakiness — read it before rerunning.",
+        "unknown": "⚪ **Is this red real? Unknown.** Not enough history to judge — read the failure.",
+    }[overall]
+    lines = [PR_COMMENT_MARKER, "## FlakeLedger verdict", "", head, ""]
+    if rows:
+        lines += ["| Failing test | Verdict | Flake probability | History | Why |",
+                  "|---|---|---:|---|---|"]
+        for r in rows:
+            prob = "—" if r["flake_probability"] is None else f"{r['flake_probability']:.0%}"
+            hist = f"{r['history_fails']}/{r['history_runs']} fails" if r["history_runs"] else "none"
+            lines.append(f"| `{r['test']}` | {r['verdict']} | {prob} | {hist} | {r['why']} |")
+        lines.append("")
+    lines.append(f"_Threshold: flake probability ≥ {threshold:.0%} over ≥{MIN_HISTORY_RUNS} history runs. "
+                 "Deterministic statistics over test results only; no source code or logs. "
+                 "This comment updates in place on each run._")
+    return "\n".join(lines) + "\n"
+
+def _gh_request(method, url, token, body=None, opener=None):
+    req = urllib.request.Request(
+        url, method=method,
+        data=json.dumps(body).encode() if body is not None else None,
+        headers={"Authorization": f"Bearer {token}",
+                 "Accept": "application/vnd.github+json",
+                 "Content-Type": "application/json",
+                 "X-GitHub-Api-Version": "2022-11-28"})
+    with (opener or urllib.request.urlopen)(req, timeout=15) as resp:
+        raw = resp.read()
+        return resp.status, json.loads(raw) if raw else {}
+
+def post_or_update_pr_comment(repo, pr_number, body, token,
+                              api_url="https://api.github.com", opener=None):
+    """Create the verdict comment, or update the existing marked one.
+    Returns ("created"|"updated", comment_url)."""
+    base = f"{api_url.rstrip('/')}/repos/{repo}/issues/{pr_number}/comments"
+    page = 1
+    while True:
+        _status, comments = _gh_request("GET", f"{base}?per_page=100&page={page}",
+                                        token, opener=opener)
+        for c in comments:
+            if PR_COMMENT_MARKER in (c.get("body") or ""):
+                url = f"{api_url.rstrip('/')}/repos/{repo}/issues/comments/{c['id']}"
+                _s, out = _gh_request("PATCH", url, token, {"body": body}, opener=opener)
+                return "updated", out.get("html_url", "")
+        if len(comments) < 100:
+            break
+        page += 1
+    _s, out = _gh_request("POST", base, token, {"body": body}, opener=opener)
+    return "created", out.get("html_url", "")
+
+def pr_number_from_event(event_path):
+    try:
+        with open(event_path) as fh:
+            event = json.load(fh)
+        return int(event["pull_request"]["number"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+def run_pr_comment(run_files, history_file="", threshold=0.10, repo="",
+                   pr_number=None, token="", api_url="https://api.github.com",
+                   opener=None):
+    """Current run = last JUnit file. History = history_file if given,
+    else all earlier files. Returns (overall, action, url)."""
+    current = parse_run(run_files[-1])
+    failing = sorted(t for t, (s, _x) in current.items() if s == "fail")
+    history = load_history(history_file) if history_file else history_from_runs(run_files[:-1])
+    overall, rows = verdict_for(failing, history, threshold)
+    body = pr_comment_md(overall, rows, threshold)
+    action, url = post_or_update_pr_comment(repo, pr_number, body, token,
+                                            api_url=api_url, opener=opener)
+    return overall, action, url
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("junit", nargs="+", help="JUnit XML files, oldest first, one per CI run")
@@ -136,6 +289,14 @@ def main(argv=None):
     p.add_argument("--commit-sha", default=os.environ.get("GITHUB_SHA", ""))
     p.add_argument("--branch", default=os.environ.get("GITHUB_REF_NAME", ""))
     p.add_argument("--timestamp", default=os.environ.get("FLAKELEDGER_TIMESTAMP", ""))
+    p.add_argument("--pr-comment", action="store_true",
+                   help="post/update one 'is this red real?' verdict comment on the PR (needs GITHUB_TOKEN, pull-requests: write)")
+    p.add_argument("--pr-number", type=int, default=None,
+                   help="PR number (default: from GITHUB_EVENT_PATH)")
+    p.add_argument("--history-file", default="",
+                   help="JSON history for the verdict (analyse rows or payload records); default: all JUnit files except the last")
+    p.add_argument("--flake-threshold", type=float, default=0.10,
+                   help="flake probability at/above which a failure is 'likely-flake' (default 0.10)")
     a = p.parse_args(argv)
     rows = analyse(a.junit, a.minute_rate)
     if a.quarantine:
@@ -165,6 +326,24 @@ def main(argv=None):
         print("```json")
         print(json.dumps(records, indent=2))
         print("```")
+    if a.pr_comment:
+        token = os.environ.get("GITHUB_TOKEN", "")
+        pr = a.pr_number or pr_number_from_event(os.environ.get("GITHUB_EVENT_PATH", ""))
+        if not token or not pr or not a.repo_id:
+            # Never break the customer's build over a comment.
+            print("FlakeLedger: --pr-comment set but GITHUB_TOKEN / PR number / "
+                  "repo missing; verdict comment skipped.", file=sys.stderr)
+        else:
+            try:
+                overall, action, url = run_pr_comment(
+                    a.junit, history_file=a.history_file,
+                    threshold=a.flake_threshold, repo=a.repo_id,
+                    pr_number=pr, token=token,
+                    api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+                print(f"FlakeLedger: PR verdict '{overall}' comment {action}: {url}")
+            except (urllib.error.URLError, OSError, ValueError) as exc:
+                print(f"FlakeLedger: PR comment failed ({exc}); build not failed.",
+                      file=sys.stderr)
     return 0
 
 if __name__ == "__main__":
