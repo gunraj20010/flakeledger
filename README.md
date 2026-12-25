@@ -71,6 +71,10 @@ steps:
       # flake-threshold: "0.10"                   # optional
 ```
 
+The report and verdict comment carry a one-line FlakeLedger footer so
+teammates who see them can find the Action. Remove it any time with
+`attribution: "false"`.
+
 Verdicts, from deterministic statistics over test results only:
 
 - 🟡 **Probably not real** — every failing test is a known flake

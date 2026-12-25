@@ -31,6 +31,9 @@ inputs:
   history-file:
     description: JSON history file for the verdict (analyse rows or payload records); default uses all junit files except the last
     default: ""
+  attribution:
+    description: "One-line FlakeLedger footer on the report/PR comment (set false to remove)"
+    default: "true"
   flake-threshold:
     description: Flake probability at/above which a failure counts as likely-flake
     default: "0.10"
@@ -51,9 +54,11 @@ runs:
         FL_PR_NUMBER: ${{ inputs.pr-number }}
         FL_HISTORY_FILE: ${{ inputs.history-file }}
         FL_FLAKE_THRESHOLD: ${{ inputs.flake-threshold }}
+        FL_ATTRIBUTION: ${{ inputs.attribution }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
+        if [ "$FL_ATTRIBUTION" = "false" ]; then args+=(--no-attribution); fi
         if [ "$FL_HASH_NAMES" = "true" ]; then args+=(--hash-names --hash-salt "$FL_HASH_SALT"); fi
         if [ "$FL_PR_COMMENT" = "true" ]; then
           args+=(--pr-comment --flake-threshold "$FL_FLAKE_THRESHOLD")

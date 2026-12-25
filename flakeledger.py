@@ -52,7 +52,11 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0):
     rows.sort(key=lambda r: (-r["flaky"], -r["wasted_minutes_est"], -r["fails"]))
     return rows
 
-def report_md(rows, n_runs):
+ATTRIBUTION = ("_By [FlakeLedger](https://github.com/gunraj20010/flakeledger) — "
+               "price flaky tests in reruns and CI minutes. "
+               "Free Action: `uses: gunraj20010/flakeledger@v1`_")
+
+def report_md(rows, n_runs, attribution=True):
     flaky = [r for r in rows if r["flaky"]]
     total_min = sum(r["wasted_minutes_est"] for r in flaky)
     total_usd = sum(r["wasted_usd_est"] for r in flaky)
@@ -72,6 +76,8 @@ def report_md(rows, n_runs):
         lines.append("| _No flaky tests detected in these runs_ | | | | | |")
     lines += ["", "Quarantine candidates (flaky, fail rate >= 10%, >= 5 runs): "
               + (", ".join(f"`{r['test']}`" for r in flaky if r["fail_rate"] >= 0.10 and r["runs"] >= 5) or "none")]
+    if attribution:
+        lines += ["", ATTRIBUTION]
     return "\n".join(lines) + "\n"
 
 PAYLOAD_FIELDS = ("schema_version", "repo_id", "run_id", "commit_sha",
@@ -190,7 +196,7 @@ def verdict_for(failing, history, threshold=0.10):
         overall = "unknown"
     return overall, rows
 
-def pr_comment_md(overall, rows, threshold=0.10):
+def pr_comment_md(overall, rows, threshold=0.10, attribution=True):
     head = {
         "green": "✅ **Is this red real? There is no red.** All tests passed.",
         "likely-flake": "🟡 **Is this red real? Probably not.** Every failing test is a known flake — a rerun is reasonable, and these belong on the quarantine list.",
@@ -209,6 +215,8 @@ def pr_comment_md(overall, rows, threshold=0.10):
     lines.append(f"_Threshold: flake probability ≥ {threshold:.0%} over ≥{MIN_HISTORY_RUNS} history runs. "
                  "Deterministic statistics over test results only; no source code or logs. "
                  "This comment updates in place on each run._")
+    if attribution:
+        lines += ["", ATTRIBUTION]
     return "\n".join(lines) + "\n"
 
 def _gh_request(method, url, token, body=None, opener=None):
@@ -253,14 +261,14 @@ def pr_number_from_event(event_path):
 
 def run_pr_comment(run_files, history_file="", threshold=0.10, repo="",
                    pr_number=None, token="", api_url="https://api.github.com",
-                   opener=None):
+                   opener=None, attribution=True):
     """Current run = last JUnit file. History = history_file if given,
     else all earlier files. Returns (overall, action, url)."""
     current = parse_run(run_files[-1])
     failing = sorted(t for t, (s, _x) in current.items() if s == "fail")
     history = load_history(history_file) if history_file else history_from_runs(run_files[:-1])
     overall, rows = verdict_for(failing, history, threshold)
-    body = pr_comment_md(overall, rows, threshold)
+    body = pr_comment_md(overall, rows, threshold, attribution=attribution)
     action, url = post_or_update_pr_comment(repo, pr_number, body, token,
                                             api_url=api_url, opener=opener)
     return overall, action, url
@@ -297,6 +305,8 @@ def main(argv=None):
                    help="PR number (default: from GITHUB_EVENT_PATH)")
     p.add_argument("--history-file", default="",
                    help="JSON history for the verdict (analyse rows or payload records); default: all JUnit files except the last")
+    p.add_argument("--no-attribution", action="store_true",
+                   help="omit the one-line FlakeLedger footer from the report and PR comment")
     p.add_argument("--flake-threshold", type=float, default=0.10,
                    help="flake probability at/above which a failure is 'likely-flake' (default 0.10)")
     a = p.parse_args(argv)
@@ -311,7 +321,7 @@ def main(argv=None):
              for r in rows if r["flaky"] and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
         with open(a.quarantine, "w") as fh:
             json.dump({"quarantine": q}, fh, indent=2)
-    print(json.dumps(rows, indent=2) if a.json else report_md(rows, len(a.junit)))
+    print(json.dumps(rows, indent=2) if a.json else report_md(rows, len(a.junit), attribution=not a.no_attribution))
     # Payload preview / upload. Default and --preview: dry-run, send nothing.
     records = build_payload(a.junit, repo_id=a.repo_id, run_id=a.run_id,
                             commit_sha=a.commit_sha, branch=a.branch,
@@ -347,7 +357,8 @@ def main(argv=None):
                     a.junit, history_file=a.history_file,
                     threshold=a.flake_threshold, repo=a.repo_id,
                     pr_number=pr, token=token,
-                    api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"))
+                    api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
+                    attribution=not a.no_attribution)
                 print(f"FlakeLedger: PR verdict '{overall}' comment {action}: {url}")
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 print(f"FlakeLedger: PR comment failed ({exc}); build not failed.",

@@ -47,6 +47,20 @@ class TestVerdict(unittest.TestCase):
         self.assertIn("Is this red real? Probably not", md)
         self.assertIn("80%", md)
 
+    def test_attribution_footer_and_opt_out(self):
+        overall, rows = flakeledger.verdict_for(["Suite::flaky"], HIST)
+        self.assertIn("gunraj20010/flakeledger@v1",
+                      flakeledger.pr_comment_md(overall, rows))
+        self.assertNotIn("gunraj20010/flakeledger@v1",
+                         flakeledger.pr_comment_md(overall, rows, attribution=False))
+        report_rows = [{"test": "A::x", "runs": 10, "fails": 3, "flaky": True,
+                        "fail_rate": 0.3, "avg_seconds": 1.0,
+                        "wasted_minutes_est": 0.05, "wasted_usd_est": 0.0003}]
+        self.assertIn("gunraj20010/flakeledger@v1",
+                      flakeledger.report_md(report_rows, 10))
+        self.assertNotIn("gunraj20010/flakeledger@v1",
+                         flakeledger.report_md(report_rows, 10, attribution=False))
+
     def test_load_history_formats(self):
         d = tempfile.mkdtemp()
         p1 = os.path.join(d, "rows.json")
