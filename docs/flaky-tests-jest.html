@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Flaky Jest tests in GitHub Actions: a field guide — FlakeLedger</title>
+<meta name="description" content="Find flaky Jest tests from JUnit history in GitHub Actions, rank them by rerun minutes burned, and quarantine the worst. jest-junit setup code included.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I get JUnit XML out of Jest?","acceptedAnswer":{"@type":"Answer","text":"Install the jest-junit reporter and add it to the reporters array in your Jest config: reporters: ['default', ['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]]. Keep one file per CI run."}},
+{"@type":"Question","name":"Why do Jest tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: real timers and un-awaited promises, shared module or database state between tests, order dependence exposed by parallel workers, and slower CI machines turning timing assumptions into failures."}},
+{"@type":"Question","name":"Does jest.retryTimes hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails then passes on retry ends green, so one run may not show the flake. Comparing outcomes across many runs still catches tests that sometimes fail outright, and retry time is part of the cost."}}]}
+</script></head><body>
+<h1>Flaky Jest tests in GitHub Actions: a field guide</h1>
+<p>Jest flakes rarely look like product bugs. A fake timer that was not
+advanced, a promise nobody awaited, module state leaking between test
+files, a test that only fails when workers run it next to a particular
+neighbour. Locally it passes; in CI it goes red once in five runs, someone
+hits rerun, and the bill — reruns, minutes, blocked merges — is never
+itemised. The JUnit XML from your existing runs is enough to itemise it.</p>
+
+<h2>1. Make Jest write JUnit XML</h2>
+<p>Jest has no built-in JUnit reporter; the standard one is
+<code>jest-junit</code>. Install it as a dev dependency and add it next to
+the default reporter in your Jest config:</p>
+<pre>npm install --save-dev jest-junit</pre>
+<pre>// jest.config.js
+module.exports = {
+  reporters: [
+    'default',
+    ['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }],
+  ],
+};</pre>
+<p>Keep one file per CI run — upload it as a build artefact, or restore
+the last 10–50 runs' files before the analysis step. One run can never
+prove flakiness; history is the whole method
+(<a href="how-to-find-flaky-tests.html">how to find flaky tests in CI</a>).</p>
+
+<h2>2. Rank flakes by cost, not fail rate</h2>
+<p>A test is flaky only if it both passes and fails across runs. Rank the
+flaky ones by estimated waste — flaky failures × average test time,
+assuming one rerun per flaky failure. Jest suites are usually fast, so
+the expensive flakes are the exceptions: integration tests with real
+databases, snapshot-heavy render tests, anything waiting on real timers.
+Those are the ones worth fixing first.</p>
+
+<h2>Worked example (synthetic data)</h2>
+<p>Twenty synthetic runs of a Jest suite. The highest fail rate is last,
+because it is cheap.</p>
+<table>
+<tr><th>Test</th><th>Runs</th><th>Fails</th><th>Fail rate</th><th>Avg s</th><th>Wasted min (est)</th></tr>
+<tr><td><code>checkout.test.ts::charges saved card</code></td><td>20</td><td>5</td><td>25%</td><td>48.0</td><td>4.00</td></tr>
+<tr><td><code>search.test.ts::debounces input</code></td><td>20</td><td>8</td><td>40%</td><td>6.0</td><td>0.80</td></tr>
+<tr><td><code>date.test.ts::formats in local timezone</code></td><td>20</td><td>12</td><td>60%</td><td>0.5</td><td>0.10</td></tr>
+</table>
+<p>Fix or quarantine <code>charges saved card</code> first. The timezone
+test is annoying; the checkout test is the one burning minutes and
+blocking merges. What those minutes cost at GitHub's rates:
+<a href="github-actions-cost-calculator.html">GitHub Actions cost calculator</a>.</p>
+
+<h2>3. Usual Jest-specific causes, in order</h2>
+<ul>
+<li><strong>Timers:</strong> mixing real and fake timers, or asserting
+before a debounce/throttle fires. Prefer fake timers with explicit
+advancement over real <code>setTimeout</code> waits.</li>
+<li><strong>Un-awaited async:</strong> a missing <code>await</code> or
+<code>return</code> lets assertions run after the test ends — sometimes
+in the next test.</li>
+<li><strong>Shared state:</strong> module-level caches, a shared test
+database, or mocks not cleared between tests
+(<code>clearMocks</code>/<code>resetMocks</code> in config helps).</li>
+<li><strong>Order and parallelism:</strong> if a test only fails in the
+full suite, run with <code>--runInBand</code> to check whether worker
+parallelism is involved, then hunt the shared resource.</li>
+<li><strong>Open handles:</strong> <code>--detectOpenHandles</code>
+finds timers and sockets keeping Jest alive, a common source of
+"worker failed to exit" noise.</li>
+</ul>
+
+<h2>4. Run it in GitHub Actions</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results-history/*.xml"</pre>
+<p>FlakeLedger is a free, open-source GitHub Action. It reads JUnit
+results only — no source code, logs or secrets leave your repo — writes
+the ranked waste report to your job summary, and emits a quarantine JSON
+listing candidates (5+ runs, 10%+ fail rate). Flat pricing $19/$49/$99
+for private repos, never per committer.</p>
+<p>One honest caveat: <code>jest.retryTimes()</code> masks within-run
+flakes — a fail-then-pass retry ends green in that run's results.
+Cross-run history still catches tests that sometimes fail outright, but
+keep retries at zero or one in CI if you want the true cost visible.</p>
+
+<h2>5. Quarantine, don't delete</h2>
+<p>Quarantined tests keep running and reporting; they just stop blocking
+merges while you fix them. Give every quarantined test an owner and an
+expiry date. Full method:
+<a href="quarantine-flaky-tests.html">how to quarantine flaky tests without deleting them</a>.
+Using Playwright too? See
+<a href="flaky-tests-playwright.html">flaky Playwright tests</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How do I get JUnit XML out of Jest?</h3>
+<p>Install <code>jest-junit</code> and add it to the
+<code>reporters</code> array with an <code>outputDirectory</code> and
+<code>outputName</code>, as above.</p>
+<h3>Why do tests pass locally but flake in CI?</h3>
+<p>Timers, un-awaited promises, shared state, order dependence under
+parallel workers, and slower CI machines breaking timing assumptions.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs inside your CI and reads test
+results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="flaky-tests-playwright.html">Flaky Playwright tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
