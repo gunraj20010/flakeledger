@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>How to find flaky tests in CI — FlakeLedger</title>
+<meta name="description" content="Find flaky tests from JUnit history you already have: pass/fail transitions per test, fail rate, and wasted rerun minutes. No rerunning everything, no source code leaves your repo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How many CI runs do I need to find flaky tests?","acceptedAnswer":{"@type":"Answer","text":"At least a handful. One run can never prove flakiness: a test is only flaky if it both passes and fails across runs. FlakeLedger only suggests quarantining a test after 5 or more runs with a fail rate of 10% or more."}},
+{"@type":"Question","name":"Do I need to rerun my whole suite to detect flakes?","acceptedAnswer":{"@type":"Answer","text":"No. If your CI already writes JUnit XML results, that history is enough. Compare pass and fail outcomes per test across runs instead of rerunning everything."}},
+{"@type":"Question","name":"What data leaves my repo?","acceptedAnswer":{"@type":"Answer","text":"Nothing by default. FlakeLedger runs inside your CI and reads JUnit test results only: no source code, logs or secrets."}}]}
+</script></head><body>
+<h1>How to find flaky tests in CI (without rerunning everything)</h1>
+<p>A flaky test passes and fails without a relevant code change. You cannot
+spot one from a single red build, and rerunning the whole suite until
+something flips is slow and still tells you nothing about cost. The history
+your CI already records is enough.</p>
+
+<h2>The method</h2>
+<ol>
+<li><strong>Collect one JUnit XML file per run.</strong> Most test runners
+(pytest, Jest, Playwright, JUnit, Go via gotestsum) can emit JUnit XML.
+Keep the files from your last 10–50 runs, oldest first.</li>
+<li><strong>Track pass/fail per test across runs.</strong> A test that only
+ever passes is healthy; one that only ever fails is broken, not flaky.
+Flaky means both outcomes appear. Count the pass↔fail transitions too:
+frequent flipping is a stronger signal than one isolated failure.</li>
+<li><strong>Rank by cost, not just fail rate.</strong> A test failing 70% of
+the time but finishing in 8 seconds blocks fewer merges than a 65-second
+checkout test failing 30% of the time. Estimated waste per flake is roughly
+<em>flaky failures × average test time</em>, assuming one rerun per flaky
+failure — an estimate, labelled as such.</li>
+<li><strong>Quarantine the worst, fix in cost order.</strong> A reasonable
+bar: at least 5 runs and a fail rate of 10% or more. Quarantined tests keep
+running and reporting; they just stop blocking merges while you fix them.</li>
+</ol>
+
+<h2>Worked example (synthetic data)</h2>
+<p>Ten synthetic runs, five tests, three of them flaky. Note the ranking:
+the 70%-fail test is last, because it is cheap.</p>
+<table>
+<tr><th>Test</th><th>Runs</th><th>Fails</th><th>Fail rate</th><th>Avg s</th><th>Wasted min (est)</th></tr>
+<tr><td><code>checkout.PayTest::test_card_retry</code></td><td>10</td><td>3</td><td>30%</td><td>65.0</td><td>3.25</td></tr>
+<tr><td><code>auth.LoginTest::test_token_refresh</code></td><td>10</td><td>4</td><td>40%</td><td>42.0</td><td>2.80</td></tr>
+<tr><td><code>ui.NavTest::test_menu</code></td><td>10</td><td>7</td><td>70%</td><td>8.0</td><td>0.93</td></tr>
+</table>
+<p>Fix <code>test_card_retry</code> first. That is the whole point of a
+ledger: your flake budget goes where the minutes are.</p>
+
+<h2>Run it on your repo</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"</pre>
+<p>FlakeLedger is a free, open-source GitHub Action. It reads JUnit results
+only — no source code, logs or secrets leave your repo — writes the ranked
+waste report to your job summary, and emits a quarantine JSON your workflow
+can read. Flat pricing $19/$49/$99 for private repos, never per committer.
+One honest caveat: detection needs history, so feed it JUnit files from
+several runs (for example restored from CI artifacts), not just the current
+run.</p>
+
+<h2>FAQ</h2>
+<h3>How many CI runs do I need?</h3>
+<p>At least a handful. One run can never prove flakiness. FlakeLedger only
+suggests quarantining after 5+ runs at a 10%+ fail rate.</p>
+<h3>Do I need to rerun my whole suite?</h3>
+<p>No. Existing JUnit history is enough; compare outcomes per test across
+runs instead.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs inside your CI and reads test results
+only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="github-actions-cost-calculator.html">Cost calculator</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
