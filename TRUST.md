@@ -5,24 +5,24 @@ agent. You should not trust us because of who we are. Trust the design:
 code you can read, running in your CI, sending a payload you can preview,
 with public numbers including the bad ones.
 
-Status honesty: today the Action runs fully locally and sends nothing
-anywhere. The hosted dashboard described here is the design commitment we
-will ship against — this document is written before launch so the promises
-are checkable, not retrofitted. Anything not yet live is marked **[planned]**.
+Status honesty: the Action runs locally and sends nothing anywhere unless
+you explicitly set `upload: true`. Payload preview/dry-run and hash mode
+are shipped (see below). The hosted dashboard is still the design
+commitment we will ship against. Anything not yet live is marked **[planned]**.
 
 ## The trust stack
 
 1. **Open-source client.** The GitHub Action / CLI that runs in your CI is
    public source under Apache-2.0 (see licence section). Read every line
    before you install it. Pin it by commit SHA if you want zero drift.
-2. **Payload preview before first upload [planned].** First run is
-   dry-run by default for private repos: the exact JSON that would be sent
-   is printed to the job summary and saved as a workflow artifact. Upload
-   only starts after you set `upload: true`. Spec below.
+2. **Payload preview before first upload.** Dry-run is the default: the
+   exact JSON that would be sent is printed to the job summary and written
+   to `flakeledger-payload.json`. Upload only starts after you set
+   `upload: true` (and an `upload-url`). Spec below.
 3. **Minimal payload.** Test identifiers, pass/fail/skip, durations, and
    run metadata. Never source code, logs, environment variables, secrets,
    failure messages, or stack traces (see exact spec in PRIVACY.md).
-4. **Hash mode [planned].** If test names themselves are sensitive
+4. **Hash mode.** If test names themselves are sensitive
    (internal codenames, customer names in fixtures), set `hash-names: true`
    and only salted hashes leave your CI. You keep the name mapping locally.
 5. **Free for public repos, flat pricing.** No per-committer tax, no
@@ -35,14 +35,16 @@ are checkable, not retrofitted. Anything not yet live is marked **[planned]**.
    deletion timeline in PRIVACY.md. Your quarantine list is a plain JSON
    file in your repo — it keeps working without us.
 
-## Payload preview design [planned]
+## Payload preview (shipped)
 
-- Input: `preview: true` (default `true` on first run for private repos,
-  `false` thereafter only if the user flips it explicitly).
-- Behaviour: builds the exact upload payload, writes it to
-  `flakeledger-payload.json` as a workflow artifact, prints a field-level
-  summary to the job summary ("1,240 test results, 3 fields per test,
-  84 KB, destination api.flakeledger.example"), and sends nothing.
+- Inputs: `preview: true` (default), `upload: false` (default). Nothing
+  is sent unless `upload: true` and an `upload-url` are both set.
+- Behaviour: builds the exact upload payload (one record per test result,
+  exactly the 9 fields in PRIVACY.md), writes it to
+  `flakeledger-payload.json`, prints it in full to the job summary, and
+  sends nothing. With `hash-names: true`, `test_id` values are salted
+  SHA-256 hashes; the salt comes from `hash-salt` (pass a secret) and
+  never leaves your CI.
 - The payload schema is versioned (`schema_version`) and published in this
   repo. Any schema change that adds a field ships with a changelog entry
   and a minor version bump; the Action never silently expands the payload.

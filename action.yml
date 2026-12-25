@@ -7,11 +7,38 @@ inputs:
   minute-rate:
     description: USD per CI minute for the waste estimate
     default: "0.006"
+  preview:
+    description: "Dry-run payload preview: print the exact 9-field payload to the job summary and send nothing (default)"
+    default: "true"
+  upload:
+    description: "Opt-in only: upload the exact previewed payload. Nothing is ever sent unless this is true"
+    default: "false"
+  upload-url:
+    description: Upload endpoint (required when upload is true)
+    default: ""
+  hash-names:
+    description: Replace test ids in the payload with salted SHA-256 hashes
+    default: "false"
+  hash-salt:
+    description: Salt for hash-names; pass from a secret, keep it stable
+    default: ""
 runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        FL_MINUTE_RATE: ${{ inputs.minute-rate }}
+        FL_UPLOAD: ${{ inputs.upload }}
+        FL_UPLOAD_URL: ${{ inputs.upload-url }}
+        FL_HASH_NAMES: ${{ inputs.hash-names }}
+        FL_HASH_SALT: ${{ inputs.hash-salt }}
       run: |
+        args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
+        if [ "$FL_HASH_NAMES" = "true" ]; then args+=(--hash-names --hash-salt "$FL_HASH_SALT"); fi
+        if [ "$FL_UPLOAD" = "true" ]; then
+          args+=(--upload --upload-url "$FL_UPLOAD_URL")
+        else
+          args+=(--preview)
+        fi
         python3 "${{ github.action_path }}/flakeledger.py" ${{ inputs.junit-glob }} \
-          --minute-rate "${{ inputs.minute-rate }}" \
-          --quarantine flakeledger-quarantine.json >> "$GITHUB_STEP_SUMMARY"
+          "${args[@]}" >> "$GITHUB_STEP_SUMMARY"

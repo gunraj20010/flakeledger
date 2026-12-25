@@ -74,5 +74,76 @@ class TestAnalyse(unittest.TestCase):
             self.assertEqual(json.load(fh)["quarantine"], [])
 
 
+
+
+class TestPayloadPreview(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.file = write_run(self.dir, 0, [("Suite", "test_a", "pass", 1.5),
+                                           ("Suite", "test_b", "fail", 2.0)])
+
+    def test_payload_exactly_nine_fields(self):
+        recs = flakeledger.build_payload([self.file], repo_id="o/r",
+                                         run_id="42", commit_sha="abc",
+                                         branch="main", timestamp="t")
+        self.assertEqual(len(recs), 2)
+        for r in recs:
+            self.assertEqual(tuple(r), flakeledger.PAYLOAD_FIELDS)
+            self.assertEqual(len(r), 9)
+        self.assertEqual(recs[0]["test_id"], "Suite::test_a")
+        self.assertEqual(recs[1]["status"], "fail")
+
+    def test_preview_sends_nothing(self):
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = flakeledger.main([self.file, "--preview", "--payload-file", ""])
+        self.assertEqual(rc, 0)
+        self.assertIn("dry-run — nothing uploaded", out.getvalue())
+        self.assertIn('"test_id": "Suite::test_a"', out.getvalue())
+
+    def test_upload_requires_url_and_opt_in(self):
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()), \
+             contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(flakeledger.main(
+                [self.file, "--upload", "--payload-file", ""]), 2)
+
+    def test_upload_only_when_opted_in(self):
+        sent = {}
+        orig = flakeledger.upload_payload
+        flakeledger.upload_payload = lambda recs, url: sent.update(
+            n=len(recs), url=url) or 201
+        try:
+            import contextlib, io
+            with contextlib.redirect_stdout(io.StringIO()):
+                flakeledger.main([self.file, "--preview", "--payload-file", ""])
+            self.assertEqual(sent, {})  # preview never uploads
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = flakeledger.main([self.file, "--upload",
+                                       "--upload-url", "https://example.invalid/ingest",
+                                       "--payload-file", ""])
+            self.assertEqual(rc, 0)
+            self.assertEqual(sent["n"], 2)
+        finally:
+            flakeledger.upload_payload = orig
+
+
+class TestHashMode(unittest.TestCase):
+    def test_hash_stable_salted_and_opaque(self):
+        h1 = flakeledger.hash_test_id("Suite::test_a", "salt1")
+        self.assertEqual(h1, flakeledger.hash_test_id("Suite::test_a", "salt1"))
+        self.assertNotEqual(h1, flakeledger.hash_test_id("Suite::test_a", "salt2"))
+        self.assertNotEqual(h1, flakeledger.hash_test_id("Suite::test_b", "salt1"))
+        self.assertTrue(h1.startswith("sha256:"))
+        self.assertNotIn("test_a", h1)
+
+    def test_hash_mode_payload_has_no_plain_names(self):
+        d = tempfile.mkdtemp()
+        f = write_run(d, 0, [("Secret", "test_customer_x", "pass", 1.0)])
+        recs = flakeledger.build_payload([f], hash_names=True, hash_salt="s")
+        self.assertNotIn("customer", json.dumps(recs))
+        self.assertTrue(recs[0]["test_id"].startswith("sha256:"))
+
 if __name__ == "__main__":
     unittest.main()

@@ -23,6 +23,29 @@ The Action writes a waste report to the job summary and a
 `flakeledger-quarantine.json` your workflow can read to skip known flakes
 without deleting them.
 
+## Payload preview, opt-in upload, hash mode
+
+By default the Action is a dry-run: it prints the exact upload payload —
+one record per test result, exactly 9 fields (`schema_version`, `repo_id`,
+`run_id`, `commit_sha`, `branch`, `test_id`, `status`, `duration_seconds`,
+`timestamp`) — to the job summary, writes it to
+`flakeledger-payload.json`, and **sends nothing**. Upload happens only if
+you explicitly opt in:
+
+```yaml
+- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"
+    upload: "true"            # default "false": preview only, nothing sent
+    upload-url: "https://your-ingest.example/ingest"
+    hash-names: "true"        # optional: salted SHA-256 test ids
+    hash-salt: ${{ secrets.FLAKELEDGER_HASH_SALT }}
+```
+
+With `hash-names: true`, test ids leave your CI only as salted SHA-256
+hashes (`sha256:...`); keep the salt secret and stable so history joins up.
+See PRIVACY.md for the full payload spec and TRUST.md for the design.
+
 Built in public by a young founder in Delhi, operated with an AI agent.
 Metrics, pricing and roadmap are public. If the numbers are bad, you will
 see that too.
