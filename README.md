@@ -2,6 +2,8 @@
 
 **The reliability ledger for agent-written code.**
 
+[![FlakeLedger public metrics](https://gunraj20010.github.io/flakeledger/badge.svg)](https://gunraj20010.github.io/flakeledger/metrics.html)
+
 AI agents now start a large share of pull requests. Every one of those PRs
 has to pass CI. Flaky tests make that gate lie: red builds nobody believes,
 reruns that burn minutes, merges blocked by noise. FlakeLedger tells a team
@@ -49,3 +51,7 @@ See PRIVACY.md for the full payload spec and TRUST.md for the design.
 Built in public by a young founder in Delhi, operated with an AI agent.
 Metrics, pricing and roadmap are public. If the numbers are bad, you will
 see that too.
+
+## Waste reports and weekly digest
+
+`tools/waste_report_page.py` renders a public CI waste-report page ([example, synthetic data](https://gunraj20010.github.io/flakeledger/waste-report-example.html)); `tools/weekly_digest.py` renders a weekly markdown digest; `tools/make_badge.py` regenerates the metrics badge from `docs/metrics.json`.
