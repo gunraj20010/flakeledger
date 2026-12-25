@@ -13,7 +13,7 @@ and flaky tests make that gate meaningless: red builds nobody believes,
 reruns burning minutes, merges blocked by noise.</p>
 <p><strong>FlakeLedger</strong> ranks the exact tests costing you reruns and
 minutes, and quarantines them before they block the next merge.</p>
-<pre>- uses: flakeledger/flakeledger-action@v1
+<pre>- uses: gunraj20010/flakeledger@v1
   with:
     junit-glob: "test-results/*.xml"</pre>
 <ul>

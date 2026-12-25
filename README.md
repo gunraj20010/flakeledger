@@ -15,7 +15,7 @@ and quarantines them before they block the next merge.
 
 ## Quick start
 ```yaml
-- uses: flakeledger/flakeledger-action@v1
+- uses: gunraj20010/flakeledger@v1
   with:
     junit-glob: "test-results/*.xml"
 ```

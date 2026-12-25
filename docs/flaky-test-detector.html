@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Flaky test detector for GitHub Actions — FlakeLedger</title>
+<meta name="description" content="Detect flaky tests from JUnit results in GitHub Actions, rank them by wasted rerun minutes, quarantine them. Open source, flat pricing.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}</style></head><body>
+<h1>Flaky test detector for GitHub Actions</h1>
+<p>A flaky test passes and fails on the same code. It blocks merges, burns
+CI minutes on reruns, and teaches your team to ignore red builds — exactly
+when AI agents are opening more PRs than ever.</p>
+<h2>Detect flakes from results you already have</h2>
+<p>FlakeLedger reads JUnit XML from your existing test runs, compares
+pass/fail history per test, and ranks flakes by estimated wasted rerun
+minutes. No source code, logs or secrets leave your repo.</p>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"</pre>
+<h2>What you get</h2>
+<ul><li>Ranked flaky tests with fail rate and wasted minutes</li>
+<li>Quarantine list your workflow can read</li>
+<li>Flat pricing $19/$49/$99 — never per committer</li></ul>
+<p><a href="./">FlakeLedger</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
