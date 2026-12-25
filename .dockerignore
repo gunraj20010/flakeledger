@@ -1,0 +1,11 @@
+.git
+docs
+examples
+tests
+tools
+site
+*.md
+*.db
+*.db-*
+flakeledger-payload.json
+__pycache__

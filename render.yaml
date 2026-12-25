@@ -1,0 +1,16 @@
+# Render Blueprint — WARNING: Free web services cannot attach a persistent
+# disk, so the SQLite file is lost on spin-down/redeploy (render.com/docs/free).
+# Use only as a throwaway demo, or switch plan to a paid instance + disk.
+services:
+  - type: web
+    name: flakeledger
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: FLAKELEDGER_DB
+        value: /tmp/flakeledger.db
+      - key: FLAKELEDGER_API_KEY
+        generateValue: true
