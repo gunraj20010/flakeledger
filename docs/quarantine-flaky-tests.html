@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>How to quarantine flaky tests without deleting them — FlakeLedger</title>
+<meta name="description" content="Quarantine flaky tests so they stop blocking merges but keep running and reporting: a threshold from JUnit history, a quarantine JSON file, wiring options, and exit rules so quarantine never becomes a graveyard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"What does quarantining a flaky test mean?","acceptedAnswer":{"@type":"Answer","text":"The test keeps running and reporting, but its failure no longer blocks merges. It is not deleted and not silently skipped, so you keep collecting the pass/fail history you need to fix it."}},
+{"@type":"Question","name":"When should a test be quarantined?","acceptedAnswer":{"@type":"Answer","text":"Only on evidence: it both passes and fails across runs. FlakeLedger suggests quarantine after 5 or more runs with a fail rate of 10% or more. A test that always fails is broken, not flaky, and should be fixed or removed, not quarantined."}},
+{"@type":"Question","name":"How long should a test stay quarantined?","acceptedAnswer":{"@type":"Answer","text":"Give every quarantined test an owner and an expiry date when you quarantine it. A common exit rule is a run of consecutive passes after a fix; if nobody fixes it by expiry, delete it or fix it — do not let quarantine become permanent."}}]}
+</script></head><body>
+<h1>How to quarantine flaky tests without deleting them</h1>
+<p>Deleting a flaky test loses coverage. Leaving it blocking merges trains
+everyone to ignore red builds and hit rerun. Quarantine is the middle path:
+the test keeps running and reporting, but its failure stops blocking merges
+while someone fixes it.</p>
+
+<h2>1. Quarantine on evidence, not vibes</h2>
+<p>A test is flaky only if it both passes and fails across runs without a
+relevant code change. One red build proves nothing, and a test that always
+fails is broken, not flaky. A reasonable bar, and the one FlakeLedger uses:
+<strong>at least 5 runs and a fail rate of 10% or more</strong>. Rank
+candidates by cost — flaky failures × average test time — so the expensive
+flakes are quarantined and fixed first. Method in detail:
+<a href="how-to-find-flaky-tests.html">how to find flaky tests in CI</a>.</p>
+
+<h2>2. The quarantine list is a file, not a config edit</h2>
+<p>FlakeLedger writes its candidates to <code>flakeledger-quarantine.json</code>
+in your workflow. From its synthetic example data (10 runs, 3 flaky tests):</p>
+<pre>{
+  "quarantine": [
+    "checkout.PayTest::test_card_retry",
+    "auth.LoginTest::test_token_refresh",
+    "ui.NavTest::test_menu"
+  ]
+}</pre>
+<p>IDs are <code>classname::name</code> from your JUnit XML, so the list is
+reviewable in a diff and regenerates as history changes. Nothing is skipped
+automatically — your workflow decides what to do with the list.</p>
+
+<h2>3. Wire it up: two honest options</h2>
+<p><strong>Non-blocking job (simplest).</strong> Run the quarantined tests in
+a separate GitHub Actions job with <code>continue-on-error: true</code>.
+Failures stay visible in the run, merges stop waiting on them, and the
+pass/fail history keeps accumulating.</p>
+<p><strong>Runner exclude list.</strong> Generate your test runner's
+exclude/deselect arguments from the JSON in a workflow step before the main
+suite runs, and run the quarantined set separately as above. Map
+<code>classname::name</code> to your runner's own test IDs — that mapping is
+framework-specific, so check it against one known flake before trusting it.</p>
+<p>What not to do: skip quarantined tests entirely. A test that never runs
+produces no history, so you can never tell whether a fix worked.</p>
+
+<h2>4. Guardrails so quarantine is not a graveyard</h2>
+<ul>
+<li><strong>Owner and expiry on day one.</strong> Every quarantined test gets
+a named owner and a date by which it is fixed or deleted.</li>
+<li><strong>Cap the list.</strong> If quarantine keeps growing, the problem
+is the suite, not the tests. Treat a rising count as a metric, not a fix.</li>
+<li><strong>Exit on evidence.</strong> A sensible rule: after a fix, the test
+returns to the blocking suite once it passes consistently across a run of
+CI runs you choose in advance — not after one green build.</li>
+<li><strong>Never quarantine to hide a real failure.</strong> If a test
+started failing after a code change and never passes, that is a bug report,
+not a flake.</li>
+</ul>
+
+<h2>Run it on your repo</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"</pre>
+<p>FlakeLedger is a free, open-source GitHub Action. It reads JUnit results
+only — no source code, logs or secrets leave your repo — writes the ranked
+waste report to your job summary, and emits the quarantine JSON above.
+Flat pricing $19/$49/$99 for private repos, never per committer. One honest
+caveat: detection needs history, so feed it JUnit files from several runs
+(for example restored from CI artifacts), not just the current run.</p>
+
+<h2>FAQ</h2>
+<h3>What does quarantining mean?</h3>
+<p>The test keeps running and reporting; its failure no longer blocks
+merges. Not deleted, not silently skipped.</p>
+<h3>When should a test be quarantined?</h3>
+<p>On evidence: both passes and failures across runs. FlakeLedger suggests
+it after 5+ runs at a 10%+ fail rate.</p>
+<h3>How long should quarantine last?</h3>
+<p>Until the owner fixes it and it passes consistently again — with an
+expiry date set up front so it cannot drift into permanence.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="github-actions-cost-calculator.html">Cost calculator</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
