@@ -11,7 +11,8 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"How do I get JUnit XML out of Jest?","acceptedAnswer":{"@type":"Answer","text":"Install the jest-junit reporter and add it to the reporters array in your Jest config: reporters: ['default', ['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]]. Keep one file per CI run."}},
 {"@type":"Question","name":"Why do Jest tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: real timers and un-awaited promises, shared module or database state between tests, order dependence exposed by parallel workers, and slower CI machines turning timing assumptions into failures."}},
 {"@type":"Question","name":"Does jest.retryTimes hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails then passes on retry ends green, so one run may not show the flake. Comparing outcomes across many runs still catches tests that sometimes fail outright, and retry time is part of the cost."}}]}
-</script></head><body>
+</script><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-jest.html">
+</head><body>
 <h1>Flaky Jest tests in GitHub Actions: a field guide</h1>
 <p>Jest flakes rarely look like product bugs. A fake timer that was not
 advanced, a promise nobody awaited, module state leaking between test

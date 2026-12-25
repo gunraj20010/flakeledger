@@ -1,0 +1,42 @@
+"""Site hygiene: every docs page has a correct canonical, is in the
+sitemap, and every internal .html link resolves to a real file."""
+import pathlib
+import re
+import unittest
+
+DOCS = pathlib.Path(__file__).resolve().parent.parent / "docs"
+BASE = "https://gunraj20010.github.io/flakeledger/"
+
+
+class TestSite(unittest.TestCase):
+    def pages(self):
+        return sorted(DOCS.glob("*.html"))
+
+    def test_every_page_has_correct_canonical(self):
+        for p in self.pages():
+            text = p.read_text()
+            m = re.search(r'<link rel="canonical" href="([^"]+)">', text)
+            self.assertIsNotNone(m, f"{p.name} missing canonical")
+            expected = BASE if p.name == "index.html" else BASE + p.name
+            self.assertEqual(m.group(1), expected, p.name)
+
+    def test_sitemap_covers_every_page(self):
+        sitemap = (DOCS / "sitemap.xml").read_text()
+        for p in self.pages():
+            url = BASE if p.name == "index.html" else BASE + p.name
+            self.assertIn(url, sitemap, f"{p.name} not in sitemap")
+
+    def test_internal_links_resolve(self):
+        names = {p.name for p in self.pages()}
+        for p in self.pages():
+            for href in re.findall(r'href="([^"]+)"', p.read_text()):
+                if href.endswith(".html") and "://" not in href:
+                    self.assertIn(href.removeprefix("./"), names,
+                                  f"{p.name} -> dead link {href}")
+
+    def test_robots_points_at_sitemap(self):
+        self.assertIn(BASE + "sitemap.xml", (DOCS / "robots.txt").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

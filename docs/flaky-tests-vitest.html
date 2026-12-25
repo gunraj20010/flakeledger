@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Flaky Vitest tests in GitHub Actions: a field guide — FlakeLedger</title>
+<meta name="description" content="Find flaky Vitest tests from JUnit history in GitHub Actions, rank them by rerun minutes burned, and quarantine the worst. Built-in JUnit reporter setup included.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I get JUnit XML out of Vitest?","acceptedAnswer":{"@type":"Answer","text":"Vitest ships a JUnit reporter: run vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml. Keep one file per CI run so outcomes can be compared across runs."}},
+{"@type":"Question","name":"Why do Vitest tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: fake timers leaking between tests, un-awaited promises, shared module state under parallel workers, real network calls, and slower CI machines breaking timing assumptions."}},
+{"@type":"Question","name":"Does Vitest retry hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails then passes on retry ends green in that run. Comparing outcomes across many runs still catches tests that sometimes fail outright, and the retry time is part of the cost."}}]}
+</script>
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-vitest.html">
+</head><body>
+<h1>Flaky Vitest tests in GitHub Actions: a field guide</h1>
+<p>Vitest suites flake in familiar ways: a fake timer that leaks into the
+next test, a promise nobody awaited, module state shared across parallel
+workers, a date assertion that only fails near midnight. One red run
+proves nothing. The JUnit XML from your existing runs, compared across
+history, tells you which tests flip, how often, and what each flip costs
+in reruns and minutes.</p>
+
+<h2>1. Make Vitest write JUnit XML</h2>
+<p>No plugin needed — the JUnit reporter is built in:</p>
+<pre>vitest run --reporter=default --reporter=junit \
+  --outputFile.junit=test-results/junit.xml</pre>
+<p>Keep one file per CI run — upload it as a build artefact, or restore
+the last 10–50 runs' files before the analysis step. History is the
+whole method (<a href="how-to-find-flaky-tests.html">how to find flaky
+tests in CI</a>). If you shard the suite across jobs, write one XML per
+shard so test names stay attributable.</p>
+
+<h2>2. Rank flakes by cost, not fail rate</h2>
+<p>A test is flaky only if it both passes and fails across runs. Rank
+the flaky ones by estimated waste — flaky failures × average test time,
+assuming one rerun per flaky failure — so you fix the three tests that
+burn the most minutes first, not the three that merely annoy you most.
+Price the reruns with the
+<a href="github-actions-cost-calculator.html">GitHub Actions cost
+calculator</a>.</p>
+
+<h2>3. Run FlakeLedger on the history</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"</pre>
+<p>The Action writes a waste report to the job summary and a quarantine
+JSON your workflow can read to skip known flakes without deleting them.
+Test results only — no source code, logs or secrets leave your repo, and
+by default it sends nothing at all: it previews the exact payload first.
+Give every quarantined test an owner and an expiry date. Full method:
+<a href="quarantine-flaky-tests.html">how to quarantine flaky tests
+without deleting them</a>. Migrating from Jest? See
+<a href="flaky-tests-jest.html">flaky Jest tests</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How do I get JUnit XML out of Vitest?</h3>
+<p>Use the built-in JUnit reporter, as above. Keep
+<code>--reporter=default</code> alongside it so CI logs stay readable.</p>
+<h3>Why do tests pass locally but flake in CI?</h3>
+<p>Fake timers, un-awaited promises, shared state under parallel
+workers, and slower CI machines breaking timing assumptions.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs inside your CI and reads test
+results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="flaky-tests-jest.html">Flaky Jest tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>

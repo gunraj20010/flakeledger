@@ -11,7 +11,8 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"How do I get JUnit XML out of pytest?","acceptedAnswer":{"@type":"Answer","text":"pytest has it built in: run pytest --junitxml=test-results/junit.xml. Keep one file per CI run so outcomes can be compared across runs."}},
 {"@type":"Question","name":"Why do pytest tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: test-order dependence, shared database or filesystem state, real time and sleep-based waits, network calls without mocks, and parallelism from pytest-xdist exposing shared resources."}},
 {"@type":"Question","name":"Does pytest-rerunfailures hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails then passes on rerun ends green in that run. Comparing outcomes across many runs still catches tests that sometimes fail outright, and rerun time is part of the cost."}}]}
-</script></head><body>
+</script><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-pytest.html">
+</head><body>
 <h1>Flaky pytest tests in GitHub Actions: a field guide</h1>
 <p>pytest flakes have a familiar smell: a test that only fails when it
 runs after a particular neighbour, a fixture that leaks database rows,

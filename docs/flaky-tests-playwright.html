@@ -11,7 +11,8 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"How do I get JUnit XML out of Playwright?","acceptedAnswer":{"@type":"Answer","text":"Add the built-in junit reporter in playwright.config.ts: reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]. Or run with --reporter=junit and set PLAYWRIGHT_JUNIT_OUTPUT_NAME to the file name."}},
 {"@type":"Question","name":"Do Playwright retries hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails and then passes on retry ends green, so one run's final result may not show the flake. Comparing outcomes across many runs still catches tests that sometimes fail outright, and the retry time itself is part of the cost."}},
 {"@type":"Question","name":"How many runs do I need before quarantining a Playwright test?","acceptedAnswer":{"@type":"Answer","text":"At least a handful. FlakeLedger only suggests quarantining after 5 or more runs with a fail rate of 10% or more, and ranks candidates by wasted minutes so the expensive flakes go first."}}]}
-</script></head><body>
+</script><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-playwright.html">
+</head><body>
 <h1>Flaky Playwright tests: detect, price and quarantine them</h1>
 <p>Browser tests flake for boring reasons: a wait that is usually long
 enough, a network call that is usually fast, shared state that usually

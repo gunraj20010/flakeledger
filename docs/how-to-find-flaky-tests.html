@@ -10,7 +10,8 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"How many CI runs do I need to find flaky tests?","acceptedAnswer":{"@type":"Answer","text":"At least a handful. One run can never prove flakiness: a test is only flaky if it both passes and fails across runs. FlakeLedger only suggests quarantining a test after 5 or more runs with a fail rate of 10% or more."}},
 {"@type":"Question","name":"Do I need to rerun my whole suite to detect flakes?","acceptedAnswer":{"@type":"Answer","text":"No. If your CI already writes JUnit XML results, that history is enough. Compare pass and fail outcomes per test across runs instead of rerunning everything."}},
 {"@type":"Question","name":"What data leaves my repo?","acceptedAnswer":{"@type":"Answer","text":"Nothing by default. FlakeLedger runs inside your CI and reads JUnit test results only: no source code, logs or secrets."}}]}
-</script></head><body>
+</script><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/how-to-find-flaky-tests.html">
+</head><body>
 <h1>How to find flaky tests in CI (without rerunning everything)</h1>
 <p>A flaky test passes and fails without a relevant code change. You cannot
 spot one from a single red build, and rerunning the whole suite until

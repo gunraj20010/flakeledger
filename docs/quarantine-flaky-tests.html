@@ -10,7 +10,8 @@ code{background:#f2f2f2;padding:2px 6px;border-radius:4px}</style>
 {"@type":"Question","name":"What does quarantining a flaky test mean?","acceptedAnswer":{"@type":"Answer","text":"The test keeps running and reporting, but its failure no longer blocks merges. It is not deleted and not silently skipped, so you keep collecting the pass/fail history you need to fix it."}},
 {"@type":"Question","name":"When should a test be quarantined?","acceptedAnswer":{"@type":"Answer","text":"Only on evidence: it both passes and fails across runs. FlakeLedger suggests quarantine after 5 or more runs with a fail rate of 10% or more. A test that always fails is broken, not flaky, and should be fixed or removed, not quarantined."}},
 {"@type":"Question","name":"How long should a test stay quarantined?","acceptedAnswer":{"@type":"Answer","text":"Give every quarantined test an owner and an expiry date when you quarantine it. A common exit rule is a run of consecutive passes after a fix; if nobody fixes it by expiry, delete it or fix it — do not let quarantine become permanent."}}]}
-</script></head><body>
+</script><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/quarantine-flaky-tests.html">
+</head><body>
 <h1>How to quarantine flaky tests without deleting them</h1>
 <p>Deleting a flaky test loses coverage. Leaving it blocking merges trains
 everyone to ignore red builds and hit rerun. Quarantine is the middle path:

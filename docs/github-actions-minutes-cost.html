@@ -11,7 +11,8 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"How much does GitHub Actions cost per minute?","acceptedAnswer":{"@type":"Answer","text":"Standard GitHub-hosted runners in private repos, checked December 2026: Linux 2-core $0.006/min, Linux arm64 $0.005/min, Windows $0.010/min, macOS $0.062/min. Standard runners are free for public repos."}},
 {"@type":"Question","name":"How are GitHub Actions minutes rounded?","acceptedAnswer":{"@type":"Answer","text":"GitHub rounds each job's usage up to the nearest whole minute, so many short jobs cost more than their raw runtime suggests."}},
 {"@type":"Question","name":"How much do flaky-test reruns cost?","acceptedAnswer":{"@type":"Answer","text":"Estimate: runs per month x minutes per run x share of runs rerun because of flakes x runner rate. Example: 1,000 runs x 12 min x 10% rerun share x $0.006 = $7.20/month on Linux, $74.40/month on macOS. Developer waiting time usually costs more than the runner minutes."}}]}
-</script></head><body>
+</script><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/github-actions-minutes-cost.html">
+</head><body>
 <h1>GitHub Actions minutes cost: rates, rounding and rerun waste</h1>
 <p>GitHub Actions pricing looks simple — pay per minute — until rounding,
 runner multipliers and reruns get involved. Rates below checked
