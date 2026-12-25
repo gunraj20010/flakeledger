@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Trunk alternative: flat pricing vs per-committer — FlakeLedger</title>
+<meta name="description" content="An honest Trunk alternative comparison: Trunk at $18/committer/month (checked Dec 2026) vs FlakeLedger flat $19/$49/$99. Where Trunk wins, and where flat wins.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How much does Trunk cost?","acceptedAnswer":{"@type":"Answer","text":"Checked December 2026 on Trunk's pricing page: free for up to 5 committers, then Team at $18 per committer per month. Verify current pricing at trunk.io/pricing before deciding."}},
+{"@type":"Question","name":"What is a cheaper Trunk alternative for small teams?","acceptedAnswer":{"@type":"Answer","text":"FlakeLedger is a free open-source GitHub Action that ranks flaky tests by rerun minutes burned, with flat pricing of $19/$49/$99 per month by test volume, never per committer. It does less than Trunk: no merge queue, no hosted flake dashboard yet."}},
+{"@type":"Question","name":"When is Trunk worth it over a free Action?","acceptedAnswer":{"@type":"Answer","text":"If you need a merge queue, a mature hosted dashboard, or support contracts, Trunk is the more complete product. If you mainly need to know which flakes cost you and quarantine them, a flat-priced Action may be enough."}}]}
+</script></head><body>
+<h1>Trunk alternative: flat pricing vs per-committer</h1>
+<p>Trunk is a good product. This page is not going to pretend otherwise.
+The question is narrower: do you need everything Trunk sells, and does
+per-committer pricing fit a team where agents write a growing share of
+the code? Prices below checked December 2026 — verify before you buy
+anything, from us or them.</p>
+
+<h2>The pricing difference</h2>
+<table>
+<tr><th></th><th>Trunk</th><th>FlakeLedger</th></tr>
+<tr><td>Free tier</td><td>Up to 5 committers</td><td>Public repos; Action free and open source</td></tr>
+<tr><td>Paid</td><td>$18 / committer / month (Team)</td><td>$19 / $49 / $99 flat by test volume</td></tr>
+<tr><td>12 committers</td><td>$216/month</td><td>$19–$49/month for most small teams</td></tr>
+<tr><td>50 committers</td><td>$900/month</td><td>$49–$99/month</td></tr>
+</table>
+<p>Per-committer pricing taxes exactly the thing that is changing:
+headcount is flat while agent-written PRs grow. A 12-person team where
+3 people care about CI pays for 12. Flat pricing by test volume charges
+for the work actually analysed.</p>
+
+<h2>Where Trunk honestly wins</h2>
+<ul>
+<li><strong>Merge queue.</strong> Trunk ships one; FlakeLedger never
+will. If merge queues are your bottleneck, buy Trunk.</li>
+<li><strong>Hosted dashboard and history.</strong> Mature, multi-repo,
+with ownership and analytics. FlakeLedger's hosted dashboard is not
+launched yet — today it is a report in your job summary plus a
+quarantine JSON.</li>
+<li><strong>Support and maturity.</strong> A funded company with SLAs
+versus a young builder shipping in public. Our
+<a href="metrics.html">public metrics</a> show exactly where we are:
+early.</li>
+</ul>
+
+<h2>Where FlakeLedger wins</h2>
+<ul>
+<li><strong>Price shape.</strong> Flat, capped, no seat maths. The
+12-committer example above is $216 vs $19–$49.</li>
+<li><strong>Auditable by design.</strong> The Action is open source and
+runs inside your CI. It reads JUnit test results only — no source code,
+logs or secrets leave your repo. You can read every line before you
+trust it.</li>
+<li><strong>Cost-first ranking.</strong> Flakes ranked by reruns
+triggered and minutes burned, not just fail rate — the number that
+tells you which 3 tests to fix first
+(<a href="how-to-find-flaky-tests.html">method</a>).</li>
+</ul>
+
+<h2>Try the free part first</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results-history/*.xml"</pre>
+<p>One run of history tells you your top flakes and what they cost. If
+the answer is "we need a merge queue and a dashboard," Trunk is a fine
+choice and this page did its job. If the answer is "quarantine these
+three tests," you may not need to pay per committer for it. Comparing
+Datadog too? See
+<a href="datadog-test-optimization-alternative.html">Datadog Test
+Optimization alternative</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How much does Trunk cost?</h3>
+<p>Free up to 5 committers, Team $18/committer/month — checked December
+2026 on their pricing page. Verify current numbers at trunk.io.</p>
+<h3>Is FlakeLedger a full Trunk replacement?</h3>
+<p>No. No merge queue, hosted dashboard not launched. It covers flake
+detection, cost ranking and quarantine.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs in your CI, test results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>

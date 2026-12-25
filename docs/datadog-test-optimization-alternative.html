@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Datadog Test Optimization alternative: flat vs per-committer — FlakeLedger</title>
+<meta name="description" content="An honest Datadog Test Optimization alternative comparison: $20/committer/month billed annually (checked Dec 2026) vs FlakeLedger flat $19/$49/$99. Where Datadog wins.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How much does Datadog Test Optimization cost?","acceptedAnswer":{"@type":"Answer","text":"Checked December 2026: $20 per committer per month billed annually. Verify current pricing on Datadog's pricing page before deciding."}},
+{"@type":"Question","name":"What is a cheaper Datadog Test Optimization alternative?","acceptedAnswer":{"@type":"Answer","text":"FlakeLedger is a free open-source GitHub Action that ranks flaky tests by rerun minutes burned, flat $19/$49/$99 per month by test volume, never per committer. It does far less than Datadog: no APM, no logs, no tracing, no hosted dashboard yet."}},
+{"@type":"Question","name":"When should you stay with Datadog?","acceptedAnswer":{"@type":"Answer","text":"If you already run Datadog for APM/logs and want test data correlated with production telemetry, or need enterprise procurement and support, Datadog is the stronger choice."}}]}
+</script></head><body>
+<h1>Datadog Test Optimization alternative: flat vs per-committer</h1>
+<p>Datadog is an observability platform; test optimization is one module
+of a much bigger machine. If you already live in Datadog, that module
+may be the right call. This page is for teams who only need the flaky
+test part and are doing the per-committer maths. Prices checked
+December 2026 — verify before buying anything.</p>
+
+<h2>The pricing difference</h2>
+<table>
+<tr><th></th><th>Datadog Test Optimization</th><th>FlakeLedger</th></tr>
+<tr><td>Model</td><td>$20 / committer / month, billed annually</td><td>$19 / $49 / $99 flat by test volume</td></tr>
+<tr><td>12 committers</td><td>$240/month ($2,880/yr committed)</td><td>$19–$49/month, monthly</td></tr>
+<tr><td>50 committers</td><td>$1,000/month ($12,000/yr)</td><td>$49–$99/month</td></tr>
+<tr><td>Free way to start</td><td>Trial</td><td>Open-source Action, free for public repos</td></tr>
+</table>
+<p>Annual per-committer billing is a commitment device: you pay for
+everyone who commits, including the people who never look at CI, while
+agents write more of the code each quarter. Flat by test volume charges
+for analysis actually done.</p>
+
+<h2>Where Datadog honestly wins</h2>
+<ul>
+<li><strong>Everything else.</strong> APM, logs, traces, RUM,
+infrastructure monitoring. FlakeLedger does none of that and never
+will.</li>
+<li><strong>Correlation.</strong> Test failures next to production
+telemetry in one platform, one vendor, one procurement process.</li>
+<li><strong>Enterprise readiness.</strong> SSO, audit logs, support
+contracts, compliance paperwork. We publish
+<a href="metrics.html">honest early metrics</a> instead; if your
+security review needs SOC 2 today, we are not your vendor yet.</li>
+</ul>
+
+<h2>Where FlakeLedger wins</h2>
+<ul>
+<li><strong>Price shape.</strong> The 12-committer example: $240/month
+committed annually vs $19–$49 monthly.</li>
+<li><strong>No agent, no egress by default.</strong> The Action is open
+source, runs inside your CI, reads JUnit results only — no source code,
+logs or secrets leave your repo.</li>
+<li><strong>Cost-first ranking.</strong> Flakes ranked by reruns and
+minutes burned, so you fix the 3 tests that matter
+(<a href="how-to-find-flaky-tests.html">method</a>), plus a quarantine
+JSON your workflow can act on
+(<a href="quarantine-flaky-tests.html">quarantine guide</a>).</li>
+</ul>
+
+<h2>Try the free part first</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results-history/*.xml"</pre>
+<p>If the report says your flakes cost less than the Datadog module,
+you have your answer either way. Comparing Trunk too? See
+<a href="trunk-alternative.html">Trunk alternative</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How much does Datadog Test Optimization cost?</h3>
+<p>$20/committer/month billed annually, checked December 2026. Verify
+current pricing with Datadog.</p>
+<h3>Is FlakeLedger a Datadog replacement?</h3>
+<p>No — only the flaky-test detection, cost ranking and quarantine
+slice, at flat pricing.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs in your CI, test results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>

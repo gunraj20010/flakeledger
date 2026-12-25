@@ -1,0 +1,93 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>GitHub Actions minutes cost: rates, rounding and rerun waste — FlakeLedger</title>
+<meta name="description" content="GitHub Actions minutes cost guide: standard runner rates (Linux $0.006/min, Windows $0.010, macOS $0.062, checked Dec 2026), per-job rounding, included allowances, and what flaky reruns add.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How much does GitHub Actions cost per minute?","acceptedAnswer":{"@type":"Answer","text":"Standard GitHub-hosted runners in private repos, checked December 2026: Linux 2-core $0.006/min, Linux arm64 $0.005/min, Windows $0.010/min, macOS $0.062/min. Standard runners are free for public repos."}},
+{"@type":"Question","name":"How are GitHub Actions minutes rounded?","acceptedAnswer":{"@type":"Answer","text":"GitHub rounds each job's usage up to the nearest whole minute, so many short jobs cost more than their raw runtime suggests."}},
+{"@type":"Question","name":"How much do flaky-test reruns cost?","acceptedAnswer":{"@type":"Answer","text":"Estimate: runs per month x minutes per run x share of runs rerun because of flakes x runner rate. Example: 1,000 runs x 12 min x 10% rerun share x $0.006 = $7.20/month on Linux, $74.40/month on macOS. Developer waiting time usually costs more than the runner minutes."}}]}
+</script></head><body>
+<h1>GitHub Actions minutes cost: rates, rounding and rerun waste</h1>
+<p>GitHub Actions pricing looks simple — pay per minute — until rounding,
+runner multipliers and reruns get involved. Rates below checked
+December 2026; GitHub changes them, so verify on their pricing page
+before budgeting. For your own numbers, use the
+<a href="github-actions-cost-calculator.html">cost calculator</a>.</p>
+
+<h2>Standard runner rates (private repos)</h2>
+<table>
+<tr><th>Runner</th><th>Rate</th><th>1,000 min</th></tr>
+<tr><td>Linux 2-core</td><td>$0.006/min</td><td>$6</td></tr>
+<tr><td>Linux 2-core arm64</td><td>$0.005/min</td><td>$5</td></tr>
+<tr><td>Windows 2-core</td><td>$0.010/min</td><td>$10</td></tr>
+<tr><td>macOS</td><td>$0.062/min</td><td>$62</td></tr>
+</table>
+<p>Standard runners are free for public repositories. Larger runners
+cost more per minute in exchange for more cores; whether they save
+money depends on whether your jobs actually parallelise.</p>
+
+<h2>Three things that inflate the bill</h2>
+<ul>
+<li><strong>Per-job rounding.</strong> Each job rounds up to a whole
+minute. Twenty 40-second jobs bill as 20 minutes, not 13.3. Matrix
+strategies multiply this.</li>
+<li><strong>macOS multiplier.</strong> At $0.062/min, macOS minutes
+cost roughly 10x Linux. A flaky iOS job rerun habit is a real line
+item; a flaky Linux job usually is not — the cost there is developer
+waiting time.</li>
+<li><strong>Reruns.</strong> A rerun repeats the whole job, not the one
+flaky test. If 10% of runs get rerun because of flakes, you are buying
+10% more CI for zero information.</li>
+</ul>
+
+<h2>Worked example (synthetic numbers)</h2>
+<p>1,000 runs/month, 12 minutes per run, 10% rerun share from flakes:</p>
+<table>
+<tr><th>Runner</th><th>Total CI</th><th>Rerun waste (est)</th></tr>
+<tr><td>Linux</td><td>12,000 min · $72/mo</td><td>1,200 min · $7.20/mo</td></tr>
+<tr><td>macOS</td><td>12,000 min · $744/mo</td><td>1,200 min · $74.40/mo</td></tr>
+</table>
+<p>Honest read: on Linux, minute savings alone rarely justify a paid
+tool. The real cost is merge latency and engineers trained to ignore
+red builds — which is how real failures slip through. On macOS and
+Windows fleets, the minutes themselves matter too. Either way, you
+cannot manage what you have not itemised: which tests cause the reruns,
+and what each one costs
+(<a href="how-to-find-flaky-tests.html">how to find flaky tests</a>).</p>
+
+<h2>Included allowances</h2>
+<p>Paid GitHub plans include a monthly allowance of standard-runner
+minutes for private repos; usage beyond it bills at the rates above.
+Check your plan's current allowance — it changes, and unused minutes do
+not roll over. If you are consistently under the allowance, your
+marginal minute is free and the argument is purely about waiting time
+and trust in the gate.</p>
+
+<h2>Cut the rerun line item</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results-history/*.xml"</pre>
+<p>FlakeLedger is a free, open-source GitHub Action that ranks flaky
+tests by reruns triggered and minutes burned, from JUnit results only —
+no source code, logs or secrets leave your repo. Quarantine the worst
+(<a href="quarantine-flaky-tests.html">guide</a>) and the rerun share
+drops. Flat $19/$49/$99 for private repos, never per committer.</p>
+
+<h2>FAQ</h2>
+<h3>How much does GitHub Actions cost per minute?</h3>
+<p>Linux $0.006, arm64 $0.005, Windows $0.010, macOS $0.062 per minute
+for standard runners in private repos, checked December 2026. Public
+repos: free.</p>
+<h3>Why is my bill higher than my runtime?</h3>
+<p>Per-job rounding to whole minutes, matrix multiplication, and
+reruns repeating whole jobs.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs in your CI, test results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="github-actions-cost-calculator.html">Cost calculator</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
