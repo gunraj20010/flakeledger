@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Flaky Cypress tests in GitHub Actions: a field guide — FlakeLedger</title>
+<meta name="description" content="Find flaky Cypress tests from JUnit history in GitHub Actions, rank them by rerun minutes burned, and quarantine the worst. JUnit reporter setup included.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text-align:left}</style>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
+{"@type":"Question","name":"How do I get JUnit XML out of Cypress?","acceptedAnswer":{"@type":"Answer","text":"Cypress ships a junit reporter. Set reporter to junit and reporterOptions.mochaFile to a path containing [hash], for example results/junit-[hash].xml, so each spec file writes its own XML instead of overwriting the last one."}},
+{"@type":"Question","name":"Do Cypress retries hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"They can. With retries enabled a test that fails then passes in the same run may be recorded only as a pass, so within-run flakiness is undercounted. Compare outcomes across runs, and treat a rising retry count as a flake signal in its own right."}},
+{"@type":"Question","name":"Why do Cypress tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: slower or busier runners breaking timing assumptions, shared backend state between specs, animations and network responses that settle at different speeds, and assertions that check the DOM before the app has finished rendering."}}]}
+</script>
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-cypress.html">
+</head><body>
+<h1>Flaky Cypress tests in GitHub Actions: a field guide</h1>
+<p>Cypress suites flake in familiar ways: an element that renders a beat
+later on a busy runner, a spec that depends on state a previous spec left
+behind, an animation still running when the assertion fires, a stubbed
+response racing the real one. One red run proves nothing. JUnit XML from
+your existing runs, compared across history, tells you which tests flip,
+how often, and what each flip costs in reruns and minutes.</p>
+
+<h2>1. Make Cypress write JUnit XML</h2>
+<p>Cypress ships a <code>junit</code> reporter, so no extra dependency is
+needed. In <code>cypress.config.js</code>:</p>
+<pre>module.exports = {
+  reporter: 'junit',
+  reporterOptions: {
+    mochaFile: 'results/junit-[hash].xml',
+    toConsole: true,
+  },
+  e2e: { /* your existing config */ },
+}</pre>
+<p>The <code>[hash]</code> in the filename matters: Cypress runs one
+reporter per spec file, and without a unique name each spec overwrites the
+previous spec's XML. Keep one set of files per CI run — upload them as a
+build artefact, or restore the last 10–50 runs' files before the analysis
+step. History is the whole method (<a
+href="how-to-find-flaky-tests.html">how to find flaky tests in CI</a>).
+If you parallelise across machines, keep each machine's XML separate so
+test names stay attributable.</p>
+
+<h2>2. Rank flakes by cost, not fail rate</h2>
+<p>A test is flaky only if it both passes and fails across runs. Rank the
+flaky ones by estimated waste — flaky failures × average test time,
+assuming one rerun per flaky failure — so you fix the three tests that
+burn the most minutes first, not the three that merely annoy you most.
+Browser tests are slow, so one flaky Cypress spec can out-cost a dozen
+flaky unit tests. Price the reruns with the
+<a href="github-actions-cost-calculator.html">GitHub Actions cost
+calculator</a>. Then hunt causes in order: check for shared backend state
+between specs, replace fixed waits with assertions Cypress retries for
+you, and stub the network where the real service is the variable.</p>
+
+<h2>3. Run FlakeLedger on the history</h2>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "results/*.xml"</pre>
+<p>The Action writes a waste report to the job summary and a quarantine
+JSON your workflow can read to skip known flakes without deleting them.
+Test results only — no source code, logs or secrets leave your repo, and
+by default it sends nothing at all: it previews the exact payload first.
+Give every quarantined test an owner and an expiry date. Full method:
+<a href="quarantine-flaky-tests.html">how to quarantine flaky tests
+without deleting them</a>.</p>
+
+<h2>FAQ</h2>
+<h3>How do I get JUnit XML out of Cypress?</h3>
+<p>Use the built-in <code>junit</code> reporter, as above. If you also
+want the spec output in the console, <code>toConsole: true</code> keeps
+it; for several reporters at once, a multi-reporter package can combine
+them, but it is not required for the XML.</p>
+<h3>Do Cypress retries hide flaky tests?</h3>
+<p>They can. A test that fails then passes on retry inside one run may be
+recorded only as a pass, so within-run flakiness is undercounted by
+design. Cross-run ranking is what catches the rest, and a spec that needs
+its retries every run is flaky whether or not it ends green.</p>
+<h3>What data leaves my repo?</h3>
+<p>Nothing by default. The Action runs inside your CI and reads test
+results only.</p>
+
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="flaky-tests-playwright.html">Flaky Playwright tests</a> · <a href="metrics.html">Public metrics</a></p>
+</body></html>
