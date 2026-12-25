@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="FlakeLedger logo">
+  <rect x="1.5" y="1.5" width="237" height="237" rx="48" fill="#0d182b" stroke="#2a3a54" stroke-width="3"/>
+  <line x1="58" y1="52" x2="58" y2="188" stroke="#2a3a54" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="58" cy="72" r="13" fill="#22c55e"/>
+  <line x1="92" y1="72" x2="182" y2="72" stroke="#e2e8f0" stroke-width="17" stroke-linecap="round"/>
+  <circle cx="58" cy="120" r="13" fill="#22c55e"/>
+  <line x1="92" y1="120" x2="150" y2="120" stroke="#e2e8f0" stroke-width="17" stroke-linecap="round"/>
+  <circle cx="58" cy="168" r="13" fill="#f59e0b"/>
+  <line x1="92" y1="168" x2="138" y2="168" stroke="#e2e8f0" stroke-width="17" stroke-linecap="round"/>
+  <line x1="158" y1="168" x2="196" y2="168" stroke="#e2e8f0" stroke-width="17" stroke-linecap="round"/>
+  <polyline points="146,148 140,164 152,170 144,188" fill="none" stroke="#f59e0b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
