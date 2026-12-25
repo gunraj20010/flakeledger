@@ -37,6 +37,14 @@ class TestSite(unittest.TestCase):
     def test_robots_points_at_sitemap(self):
         self.assertIn(BASE + "sitemap.xml", (DOCS / "robots.txt").read_text())
 
+    def test_landing_conversion_path(self):
+        text = (DOCS / "index.html").read_text()
+        for needle in ("https://github.com/gunraj20010/flakeledger",
+                       "gunraj20010/flakeledger@v1", "copyBtn",
+                       "waste-report-example.html", "/discussions",
+                       "metrics.html"):
+            self.assertIn(needle, text, f"landing missing {needle}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2,26 +2,60 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlakeLedger — the reliability ledger for agent-written code</title>
 <meta name="description" content="Find the flaky tests burning your GitHub Actions minutes. Open-source Action, no source code leaves your repo, flat pricing.">
+<meta property="og:title" content="FlakeLedger — price every flaky test in reruns and CI minutes">
+<meta property="og:description" content="Free open-source GitHub Action. Ranks flaky tests by reruns and minutes burned, from JUnit results only. Flat pricing, never per committer.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://gunraj20010.github.io/flakeledger/">
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:48px 20px;line-height:1.55;color:#111}
-h1{font-size:2.4rem;line-height:1.1}code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
-pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+h1{font-size:2.4rem;line-height:1.1;margin-bottom:.3em}code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
+pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto;clear:both}
 .price{display:flex;gap:12px;flex-wrap:wrap}.card{border:1px solid #ddd;border-radius:10px;padding:16px;flex:1;min-width:180px}
-.big{font-size:1.8rem;font-weight:700}</style><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/">
+.big{font-size:1.8rem;font-weight:700}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}
+.btn{display:inline-block;padding:11px 18px;border-radius:8px;background:#111;color:#fff;text-decoration:none;font-weight:600}
+.btn.alt{background:#fff;color:#111;border:1px solid #111}
+.copy{float:right;background:#333;color:#eee;border:0;border-radius:6px;padding:6px 12px;cursor:pointer}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left}
+.muted{color:#555}</style><link rel="canonical" href="https://gunraj20010.github.io/flakeledger/">
 </head><body>
 <h1>Your CI is lying to you.</h1>
 <p>Agents write more of your code every month. Every PR still has to pass CI —
 and flaky tests make that gate meaningless: red builds nobody believes,
 reruns burning minutes, merges blocked by noise.</p>
 <p><strong>FlakeLedger</strong> ranks the exact tests costing you reruns and
-minutes, and quarantines them before they block the next merge.</p>
-<pre>- uses: gunraj20010/flakeledger@v1
+minutes, quarantines them before they block the next merge, and tells each PR
+whether a red build is real or just a known flake.</p>
+<div class="cta">
+<a class="btn" href="https://github.com/gunraj20010/flakeledger">Install free on GitHub</a>
+<a class="btn alt" href="waste-report-example.html">See an example waste report</a>
+</div>
+<p class="muted">Free for public repos. Two minutes to install. No account, no sales call.</p>
+<h2>Install</h2>
+<button class="copy" id="copyBtn" type="button">Copy</button>
+<pre id="install">- uses: actions/checkout@v4
+# ... run your tests, emitting JUnit XML ...
+- uses: gunraj20010/flakeledger@v1
+  if: always()
   with:
     junit-glob: "test-results/*.xml"</pre>
+<p>That is the whole setup. FlakeLedger reads the JUnit results your test
+runner already emits, writes a waste report to the job summary, and produces
+<code>flakeledger-quarantine.json</code>. Works with pytest, Jest, Vitest,
+Playwright, Cypress, Go (gotestsum) and anything else that emits JUnit XML.</p>
+<h2>What you get</h2>
+<table>
+<tr><th>Test (example, synthetic data)</th><th>Fail rate</th><th>Wasted min</th></tr>
+<tr><td><code>ui.NavTest::test_menu</code></td><td>70%</td><td>0.93</td></tr>
+<tr><td><code>auth.LoginTest::test_token_refresh</code></td><td>40%</td><td>2.8</td></tr>
+<tr><td><code>checkout.PayTest::test_card_retry</code></td><td>30%</td><td>3.25</td></tr>
+</table>
+<p class="muted">From the <a href="waste-report-example.html">labelled synthetic example report</a> — your report uses your own runs.</p>
 <ul>
-<li>Open-source Action, runs inside your CI</li>
-<li>Test results only — no source code, logs or secrets leave your repo</li>
-<li>Deterministic statistics, no AI black box</li>
-<li>Free for public repos</li>
+<li><strong>Waste report:</strong> flaky tests ranked by reruns triggered and CI minutes burned, priced at your minute rate.</li>
+<li><strong>PR verdict:</strong> one comment per PR — "is this red real?" — with the flake probability from your history. Opt-in, needs <code>pull-requests: write</code>.</li>
+<li><strong>Quarantine list:</strong> JSON of known flakes with owner/expiry fields, so quarantines get fixed, not forgotten.</li>
+<li><strong>Private by design:</strong> runs inside your CI; test results only — no source code, logs or secrets leave your repo. Upload is opt-in and previewed field-by-field first.</li>
+<li><strong>Deterministic statistics,</strong> no AI black box. Open source (Apache-2.0).</li>
 </ul>
 <h2>Flat pricing. Never per committer.</h2>
 <div class="price">
@@ -29,7 +63,22 @@ minutes, and quarantines them before they block the next merge.</p>
 <div class="card"><div class="big">$49/mo</div>25 repos, 90-day history, PR comments</div>
 <div class="card"><div class="big">$99/mo</div>Unlimited repos, 1-year history, quarantine workflow</div>
 </div>
+<p>Paid plans are opening now. Want one, or want a feature first?
+<a href="https://github.com/gunraj20010/flakeledger/discussions">Tell us in GitHub Discussions</a>
+or <a href="https://github.com/gunraj20010/flakeledger/issues/new?title=Paid%20plan%20interest">open an issue</a> —
+a human-readable reply, no drip campaign.</p>
+<h2>Honest numbers</h2>
 <p>Built in public by a young founder in Delhi, operated with an AI agent.
-Public metrics. No sales calls, ever — install it and see your own numbers.</p>
+We publish our real numbers, including the zeros:
+<a href="metrics.html">public metrics</a>. If FlakeLedger saves you nothing,
+the report will say so — uninstall and tell us why.</p>
 <p><a href="github-actions-cost-calculator.html">GitHub Actions cost calculator</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="how-to-find-flaky-tests.html">How to find flaky tests</a> · <a href="quarantine-flaky-tests.html">Quarantine flaky tests</a> · <a href="flaky-tests-playwright.html">Flaky Playwright tests</a> · <a href="flaky-tests-jest.html">Flaky Jest tests</a> · <a href="flaky-tests-pytest.html">Flaky pytest tests</a> · <a href="flaky-tests-vitest.html">Flaky Vitest tests</a> · <a href="flaky-tests-go.html">Flaky Go tests</a> · <a href="flaky-tests-cypress.html">Flaky Cypress tests</a> · <a href="trunk-alternative.html">Trunk alternative</a> · <a href="datadog-test-optimization-alternative.html">Datadog alternative</a> · <a href="github-actions-minutes-cost.html">Actions minutes cost</a> · <a href="metrics.html">Public metrics</a></p>
+<script>
+document.getElementById('copyBtn').addEventListener('click',function(){
+  var b=this;
+  navigator.clipboard.writeText(document.getElementById('install').innerText).then(function(){
+    b.textContent='Copied';setTimeout(function(){b.textContent='Copy'},2000);
+  });
+});
+</script>
 </body></html>
