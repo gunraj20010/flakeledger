@@ -1,0 +1,7 @@
+{
+  "quarantine": [
+    "checkout.PayTest::test_card_retry",
+    "auth.LoginTest::test_token_refresh",
+    "ui.NavTest::test_menu"
+  ]
+}

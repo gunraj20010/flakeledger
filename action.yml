@@ -1,0 +1,17 @@
+name: FlakeLedger
+description: Rank flaky tests and wasted GitHub Actions minutes from JUnit results. No source code or logs leave your repo.
+inputs:
+  junit-glob:
+    description: Glob of JUnit XML files, one per run, oldest first
+    required: true
+  minute-rate:
+    description: USD per CI minute for the waste estimate
+    default: "0.006"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        python3 "${{ github.action_path }}/flakeledger.py" ${{ inputs.junit-glob }} \
+          --minute-rate "${{ inputs.minute-rate }}" \
+          --quarantine flakeledger-quarantine.json >> "$GITHUB_STEP_SUMMARY"
