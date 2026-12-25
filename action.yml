@@ -22,6 +22,21 @@ inputs:
   hash-salt:
     description: Salt for hash-names; pass from a secret, keep it stable
     default: ""
+  pr-comment:
+    description: "Post/update one 'is this red real?' verdict comment on the PR (needs permissions: pull-requests: write)"
+    default: "false"
+  pr-number:
+    description: PR number for pr-comment (default taken from the event payload)
+    default: ""
+  history-file:
+    description: JSON history file for the verdict (analyse rows or payload records); default uses all junit files except the last
+    default: ""
+  flake-threshold:
+    description: Flake probability at/above which a failure counts as likely-flake
+    default: "0.10"
+  github-token:
+    description: Token for pr-comment; pass secrets.GITHUB_TOKEN
+    default: ""
 runs:
   using: composite
   steps:
@@ -32,9 +47,19 @@ runs:
         FL_UPLOAD_URL: ${{ inputs.upload-url }}
         FL_HASH_NAMES: ${{ inputs.hash-names }}
         FL_HASH_SALT: ${{ inputs.hash-salt }}
+        FL_PR_COMMENT: ${{ inputs.pr-comment }}
+        FL_PR_NUMBER: ${{ inputs.pr-number }}
+        FL_HISTORY_FILE: ${{ inputs.history-file }}
+        FL_FLAKE_THRESHOLD: ${{ inputs.flake-threshold }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
         if [ "$FL_HASH_NAMES" = "true" ]; then args+=(--hash-names --hash-salt "$FL_HASH_SALT"); fi
+        if [ "$FL_PR_COMMENT" = "true" ]; then
+          args+=(--pr-comment --flake-threshold "$FL_FLAKE_THRESHOLD")
+          if [ -n "$FL_PR_NUMBER" ]; then args+=(--pr-number "$FL_PR_NUMBER"); fi
+          if [ -n "$FL_HISTORY_FILE" ]; then args+=(--history-file "$FL_HISTORY_FILE"); fi
+        fi
         if [ "$FL_UPLOAD" = "true" ]; then
           args+=(--upload --upload-url "$FL_UPLOAD_URL")
         else
@@ -42,3 +67,7 @@ runs:
         fi
         python3 "${{ github.action_path }}/flakeledger.py" ${{ inputs.junit-glob }} \
           "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
+
+branding:
+  icon: "activity"
+  color: "orange"
