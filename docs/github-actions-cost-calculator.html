@@ -1,0 +1,78 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>GitHub Actions cost calculator — what reruns really cost | FlakeLedger</title>
+<meta name="description" content="Free GitHub Actions cost calculator: estimate monthly CI spend and the minutes and dollars wasted on flaky-test reruns. No email required.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/github-actions-cost-calculator.html">
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:40px 20px;line-height:1.6;color:#111}
+label{display:block;margin:14px 0 4px;font-weight:600}input,select{font-size:1rem;padding:8px;width:100%;box-sizing:border-box}
+.out{background:#f6f6f6;border:1px solid #ddd;border-radius:10px;padding:16px;margin-top:20px}
+.big{font-size:1.6rem;font-weight:700}pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
+small{color:#555}</style>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"How much does GitHub Actions cost per minute?","acceptedAnswer":{"@type":"Answer","text":"Standard GitHub-hosted runners in private repos: Linux 2-core $0.006/min, Windows $0.010/min, macOS $0.062/min (rates checked December 2026; standard runners are free for public repos)."}},{"@type":"Question","name":"How do I estimate flaky-test rerun waste?","acceptedAnswer":{"@type":"Answer","text":"Multiply runs per month by minutes per run by the share of runs rerun because of flakes, then by your runner rate. That is the estimate this calculator shows."}}]}</script>
+</head><body>
+<h1>GitHub Actions cost calculator</h1>
+<p>What does CI cost you each month — and how much of that is reruns
+caused by flaky tests? Enter your numbers. No email, nothing leaves
+this page.</p>
+
+<label for="runs">Workflow runs per month</label>
+<input id="runs" type="number" min="0" value="1000">
+<label for="mins">Minutes per run (all jobs added together)</label>
+<input id="mins" type="number" min="0" step="0.1" value="12">
+<label for="runner">Runner</label>
+<select id="runner">
+<option value="0.006" selected>Linux 2-core — $0.006/min</option>
+<option value="0.005">Linux 2-core arm64 — $0.005/min</option>
+<option value="0.010">Windows 2-core — $0.010/min</option>
+<option value="0.062">macOS — $0.062/min</option>
+<option value="0">Public repo / self-hosted — $0/min</option>
+</select>
+<label for="rerun">Share of runs rerun because of a flaky failure (%)</label>
+<input id="rerun" type="number" min="0" max="100" step="0.1" value="10">
+
+<div class="out" aria-live="polite">
+<div>Total CI: <span class="big" id="totalMin">–</span> min/mo · <span class="big" id="totalUsd">–</span>/mo</div>
+<div>Rerun waste (est.): <span class="big" id="wasteMin">–</span> min/mo · <span class="big" id="wasteUsd">–</span>/mo · <span id="wasteYear">–</span>/yr</div>
+<p><small>Estimate only: assumes each flaky rerun repeats the full run.
+Standard-runner rates checked December 2026; GitHub rounds each job up
+to a whole minute and included plan allowances can offset the bill.
+Minutes still cost developer waiting time even when the runner is free.</small></p>
+</div>
+
+<h2>Which tests cause the reruns?</h2>
+<p>The calculator gives you the total. FlakeLedger names the tests:
+it reads JUnit results already in your CI, ranks flaky tests by reruns
+and wasted minutes, and quarantines them before they block merges.
+No source code, logs or secrets leave your repo.</p>
+<pre>- uses: gunraj20010/flakeledger@v1
+  with:
+    junit-glob: "test-results/*.xml"</pre>
+<p>Flat $19/$49/$99 per month by volume, never per committer.
+Free for public repos.</p>
+<p><a href="./">FlakeLedger</a> · <a href="flaky-test-detector.html">Flaky test detector</a> · <a href="metrics.html">Public metrics</a></p>
+<script>
+function calc(runs, mins, rate, rerunPct){
+  var totalMin = Math.max(0,runs) * Math.max(0,mins);
+  var wasteMin = totalMin * Math.min(100,Math.max(0,rerunPct)) / 100;
+  return {totalMin: totalMin, totalUsd: totalMin*rate,
+          wasteMin: wasteMin, wasteUsd: wasteMin*rate, wasteYear: wasteMin*rate*12};
+}
+function fmt(n){ return n.toLocaleString("en-US",{maximumFractionDigits:0}); }
+function money(n){ return "$" + n.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function update(){
+  var r = calc(+document.getElementById("runs").value,
+               +document.getElementById("mins").value,
+               +document.getElementById("runner").value,
+               +document.getElementById("rerun").value);
+  document.getElementById("totalMin").textContent = fmt(r.totalMin);
+  document.getElementById("totalUsd").textContent = money(r.totalUsd);
+  document.getElementById("wasteMin").textContent = fmt(r.wasteMin);
+  document.getElementById("wasteUsd").textContent = money(r.wasteUsd);
+  document.getElementById("wasteYear").textContent = money(r.wasteYear);
+}
+["runs","mins","runner","rerun"].forEach(function(id){
+  document.getElementById(id).addEventListener("input", update);
+});
+update();
+</script>
+</body></html>
