@@ -201,6 +201,8 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0,
             "flaky": flaky, "transitions": transitions,
             "fail_rate": round(fails / runs, 3) if runs else 0,
             "avg_seconds": round(avg_secs, 2),
+            "last_status": statuses[-1],
+            "last_seconds": round(durations[tid][-1], 2) if durations[tid] else 0.0,
             "wasted_minutes_est": round(wasted_min, 2),
             "wasted_usd_est": round(wasted_min * minute_rate, 4),
         })
@@ -319,6 +321,23 @@ def report_md(rows, n_runs, attribution=True):
         lines.append("| _No flaky tests detected in these runs_ | | | | | |")
     lines += ["", "Quarantine candidates (flaky, fail rate >= 10%, >= 5 runs): "
               + (", ".join(f"`{_md_cell(r['test'])}`" for r in flaky if r["fail_rate"] >= 0.10 and r["runs"] >= 5) or "none")]
+    # First-run value: flake detection needs history, so a brand-new install
+    # would otherwise report only zeroes and get removed before run 5. The
+    # slowest tests and their share of test time are real from run 1.
+    timed = [(r, r.get("last_seconds", r.get("avg_seconds", 0))) for r in rows]
+    total_secs = sum(secs for _, secs in timed)
+    if total_secs > 0:
+        failing_now = [r for r in rows if r.get("last_status") == "fail"]
+        lines += ["", "## Slowest tests (latest run)",
+                  f"Total test time: {total_secs / 60:.1f} minutes across "
+                  f"{len(rows)} tests"
+                  + (f" · {len(failing_now)} failing in the latest run."
+                     if failing_now else "."),
+                  "", "| Test | Latest s | Share of test time |",
+                  "|---|---:|---:|"]
+        for r, secs in sorted(timed, key=lambda t: -t[1])[:5]:
+            lines.append(f"| `{_md_cell(r['test'])}` | {secs} | "
+                         f"{secs / total_secs:.0%} |")
     if n_runs < 5:
         lines += ["", f"Building history: {n_runs} run(s) recorded so far. "
                   "A test can only be called flaky once it has both passed "

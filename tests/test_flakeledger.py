@@ -474,3 +474,29 @@ class TestRealWorldJUnit(unittest.TestCase):
                  "wasted_usd_est": 0.03}]
         md = flakeledger.report_md(rows, 10)
         self.assertIn("S::t\\|a'b", md)
+
+    def test_first_run_report_has_value_before_history(self):
+        # Run 1 can detect no flakes; the report must still show the
+        # slowest tests and latest failures or new installs get removed.
+        path = self.write_raw("run1.xml",
+            '<testsuite>'
+            '<testcase classname="S" name="slow" time="120"/>'
+            '<testcase classname="S" name="fast" time="10"/>'
+            '<testcase classname="S" name="broken" time="30">'
+            '<failure/></testcase>'
+            '</testsuite>')
+        rows = flakeledger.analyse([path])
+        md = flakeledger.report_md(rows, 1)
+        self.assertIn("No flaky tests detected", md)
+        self.assertIn("Slowest tests (latest run)", md)
+        self.assertIn("Total test time: 2.7 minutes across 3 tests", md)
+        self.assertIn("1 failing in the latest run", md)
+        self.assertIn("| `S::slow` | 120.0 | 75% |", md)
+
+    def test_report_without_timing_data_omits_slowest(self):
+        rows = [{"test": "S::t", "runs": 1, "fails": 0, "passes": 1,
+                 "flaky": False, "transitions": 0, "fail_rate": 0,
+                 "avg_seconds": 0, "wasted_minutes_est": 0,
+                 "wasted_usd_est": 0}]
+        md = flakeledger.report_md(rows, 1)
+        self.assertNotIn("Slowest tests", md)
