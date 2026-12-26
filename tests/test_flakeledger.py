@@ -102,6 +102,27 @@ class TestPayloadPreview(unittest.TestCase):
         self.assertIn("dry-run — nothing uploaded", out.getvalue())
         self.assertIn('"test_id": "Suite::test_a"', out.getvalue())
 
+    def test_preview_caps_sample_but_file_has_all(self):
+        import contextlib, io, json, os, tempfile
+        cases = "".join(
+            f'<testcase classname="S" name="t{i}" time="1"/>'
+            for i in range(50))
+        with tempfile.TemporaryDirectory() as d:
+            xml = os.path.join(d, "junit.xml")
+            payload = os.path.join(d, "payload.json")
+            with open(xml, "w") as fh:
+                fh.write(f'<testsuite name="S" tests="50">{cases}</testsuite>')
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = flakeledger.main([xml, "--preview",
+                                       "--payload-file", payload])
+            self.assertEqual(rc, 0)
+            text = out.getvalue()
+            self.assertIn("Showing 3 of 50 records", text)
+            self.assertNotIn('"test_id": "S::t49"', text)
+            with open(payload) as fh:
+                self.assertEqual(len(json.load(fh)), 50)
+
     def test_upload_requires_url_and_opt_in(self):
         import contextlib, io
         with contextlib.redirect_stdout(io.StringIO()), \

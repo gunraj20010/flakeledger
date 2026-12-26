@@ -636,13 +636,22 @@ def main(argv=None):
             print(f"FlakeLedger: upload failed ({exc}); build not failed.",
                   file=sys.stderr)
     else:
+        # Sample only: dumping every record would bury the report and can
+        # exceed GitHub's 1 MB job-summary limit on a large suite. The
+        # complete exact payload is in the payload file.
+        sample = records[:3]
         print("## Payload preview (dry-run — nothing uploaded)")
         print(f"{len(records)} test results, exactly 9 fields each "
               f"({', '.join(PAYLOAD_FIELDS)}). "
               "Set upload: true to send this exact payload.")
         print("```json")
-        print(json.dumps(records, indent=2))
+        print(json.dumps(sample, indent=2))
         print("```")
+        if len(records) > len(sample):
+            where = (f"the full {len(records)}-record payload is in "
+                     f"`{a.payload_file}`" if a.payload_file else
+                     "enable the payload file for the full payload")
+            print(f"Showing {len(sample)} of {len(records)} records; {where}.")
     if a.pr_comment:
         token = os.environ.get("GITHUB_TOKEN", "")
         pr = a.pr_number or pr_number_from_event(os.environ.get("GITHUB_EVENT_PATH", ""))

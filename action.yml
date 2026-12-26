@@ -15,7 +15,7 @@ inputs:
     description: USD per CI minute for the waste estimate
     default: "0.006"
   preview:
-    description: "Dry-run payload preview: print the exact 9-field payload to the job summary and send nothing (default)"
+    description: "Dry-run payload preview: sample the exact 9-field payload in the job summary (full payload in flakeledger-payload.json) and send nothing (default)"
     default: "true"
   upload:
     description: "Opt-in only: upload the exact previewed payload. Nothing is ever sent unless this is true"

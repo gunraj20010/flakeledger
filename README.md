@@ -70,11 +70,11 @@ Outputs: `flaky-count`, `quarantine-count`, `wasted-minutes-est`,
 
 ## Payload preview, opt-in upload, hash mode
 
-By default the Action is a dry-run: it prints the exact upload payload —
-one record per test result, exactly 9 fields (`schema_version`, `repo_id`,
-`run_id`, `commit_sha`, `branch`, `test_id`, `status`, `duration_seconds`,
-`timestamp`) — to the job summary, writes it to
-`flakeledger-payload.json`, and **sends nothing**. Upload happens only if
+By default the Action is a dry-run: it prints a sample of the exact upload
+payload — one record per test result, exactly 9 fields (`schema_version`,
+`repo_id`, `run_id`, `commit_sha`, `branch`, `test_id`, `status`,
+`duration_seconds`, `timestamp`) — in the job summary, writes the complete
+payload to `flakeledger-payload.json`, and **sends nothing**. Upload happens only if
 you explicitly opt in:
 
 ```yaml
