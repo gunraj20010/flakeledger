@@ -48,5 +48,18 @@ class TestSite(unittest.TestCase):
             self.assertIn(needle, text, f"landing missing {needle}")
 
 
+    def test_every_install_snippet_runs_on_failure(self):
+        # Without if: always() GitHub skips the step after a failing test
+        # step — exactly the run FlakeLedger exists to report on.
+        root = DOCS.parent
+        for p in [root / "README.md", *self.pages()]:
+            lines = p.read_text().splitlines()
+            for i, line in enumerate(lines):
+                if "uses: gunraj20010/flakeledger@" in line:
+                    nxt = lines[i + 1] if i + 1 < len(lines) else ""
+                    self.assertIn("if: always()", nxt,
+                                  f"{p.name}:{i + 1} snippet missing if: always()")
+
+
 if __name__ == "__main__":
     unittest.main()

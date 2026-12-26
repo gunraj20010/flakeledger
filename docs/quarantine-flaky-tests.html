@@ -70,6 +70,7 @@ not a flake.</li>
 
 <h2>Run it on your repo</h2>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results/*.xml"</pre>
 <p>FlakeLedger is a free, open-source GitHub Action. It reads JUnit results

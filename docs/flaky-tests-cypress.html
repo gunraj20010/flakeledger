@@ -56,6 +56,7 @@ you, and stub the network where the real service is the variable.</p>
 
 <h2>3. Run FlakeLedger on the history</h2>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "results/*.xml"</pre>
 <p>The Action writes a waste report to the job summary and a quarantine

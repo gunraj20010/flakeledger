@@ -63,6 +63,7 @@ tells you which 3 tests to fix first
 
 <h2>Try the free part first</h2>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results-history/*.xml"</pre>
 <p>One run of history tells you your top flakes and what they cost. If

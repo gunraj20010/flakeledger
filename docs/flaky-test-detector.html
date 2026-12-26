@@ -14,6 +14,7 @@ when AI agents are opening more PRs than ever.</p>
 pass/fail history per test, and ranks flakes by estimated wasted rerun
 minutes. No source code, logs or secrets leave your repo.</p>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results/*.xml"</pre>
 <h2>What you get</h2>

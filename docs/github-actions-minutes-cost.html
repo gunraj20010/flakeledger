@@ -71,6 +71,7 @@ and trust in the gate.</p>
 
 <h2>Cut the rerun line item</h2>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results-history/*.xml"</pre>
 <p>FlakeLedger is a free, open-source GitHub Action that ranks flaky

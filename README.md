@@ -59,6 +59,7 @@ numeric only, no test names:
 ```yaml
 - id: flakeledger
   uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when the test step failed — that is the point
   with:
     junit-glob: "test-results/*.xml"
 - if: ${{ fromJSON(steps.flakeledger.outputs.wasted-minutes-est) > 30 }}
@@ -79,6 +80,7 @@ you explicitly opt in:
 
 ```yaml
 - uses: gunraj20010/flakeledger@v1
+  if: always()
   with:
     junit-glob: "test-results/*.xml"
     upload: "true"            # default "false": preview only, nothing sent
@@ -107,6 +109,7 @@ permissions:
   pull-requests: write
 steps:
   - uses: gunraj20010/flakeledger@v1
+    if: always()
     with:
       junit-glob: "test-results/*.xml"   # oldest first; last file = this run
       pr-comment: "true"                 # default "false"

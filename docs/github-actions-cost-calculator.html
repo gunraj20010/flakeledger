@@ -45,6 +45,7 @@ it reads JUnit results already in your CI, ranks flaky tests by reruns
 and wasted minutes, and quarantines them before they block merges.
 No source code, logs or secrets leave your repo.</p>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results/*.xml"</pre>
 <p>Flat $19/$49/$99 per month by volume, never per committer.

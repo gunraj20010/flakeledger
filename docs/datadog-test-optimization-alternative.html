@@ -62,6 +62,7 @@ JSON your workflow can act on
 
 <h2>Try the free part first</h2>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results-history/*.xml"</pre>
 <p>If the report says your flakes cost less than the Datadog module,

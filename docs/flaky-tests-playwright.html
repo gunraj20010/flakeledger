@@ -64,6 +64,7 @@ What those minutes cost at GitHub's rates:
 
 <h2>3. Run it in GitHub Actions</h2>
 <pre>- uses: gunraj20010/flakeledger@v1
+  if: always()  # report even when tests failed
   with:
     junit-glob: "test-results-history/*.xml"</pre>
 <p>FlakeLedger is a free, open-source GitHub Action. It reads JUnit
