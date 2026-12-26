@@ -600,11 +600,21 @@ def main(argv=None):
         except OSError as exc:  # history must never break the build
             print(f"FlakeLedger: history store not updated ({exc}).",
                   file=sys.stderr)
-    write_github_outputs(rows, os.environ.get("GITHUB_OUTPUT", ""))
+    # Side-effect writes must never break the customer's build: a
+    # read-only workspace or odd path warns on stderr and the report
+    # still prints. (strict only fails on missing results, above.)
+    try:
+        write_github_outputs(rows, os.environ.get("GITHUB_OUTPUT", ""))
+    except OSError as exc:
+        print(f"FlakeLedger: outputs not written ({exc}).", file=sys.stderr)
     if a.annotations:
-        with open(a.annotations, "w") as fh:
-            for line in annotation_lines(rows):
-                fh.write(line + "\n")
+        try:
+            with open(a.annotations, "w") as fh:
+                for line in annotation_lines(rows):
+                    fh.write(line + "\n")
+        except OSError as exc:
+            print(f"FlakeLedger: annotations not written ({exc}).",
+                  file=sys.stderr)
     if a.quarantine:
         import datetime
         today = datetime.date.today()
@@ -613,8 +623,12 @@ def main(argv=None):
               "expires_on": (today + datetime.timedelta(days=a.quarantine_days)).isoformat(),
               "fail_rate": r["fail_rate"], "runs": r["runs"]}
              for r in rows if r["flaky"] and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
-        with open(a.quarantine, "w") as fh:
-            json.dump({"quarantine": q}, fh, indent=2)
+        try:
+            with open(a.quarantine, "w") as fh:
+                json.dump({"quarantine": q}, fh, indent=2)
+        except OSError as exc:
+            print(f"FlakeLedger: quarantine file not written ({exc}).",
+                  file=sys.stderr)
     print(json.dumps(rows, indent=2) if a.json else report_md(rows, n_runs, attribution=not a.no_attribution))
     # Payload preview / upload. Default and --preview: dry-run, send nothing.
     records = build_payload(files, repo_id=a.repo_id, run_id=a.run_id,
@@ -622,8 +636,12 @@ def main(argv=None):
                             timestamp=a.timestamp, hash_names=a.hash_names,
                             hash_salt=a.hash_salt)
     if a.payload_file:
-        with open(a.payload_file, "w") as fh:
-            json.dump(records, fh, indent=2)
+        try:
+            with open(a.payload_file, "w") as fh:
+                json.dump(records, fh, indent=2)
+        except OSError as exc:
+            print(f"FlakeLedger: payload file not written ({exc}).",
+                  file=sys.stderr)
     if a.upload:
         if not a.upload_url:
             print("FlakeLedger: --upload set but no --upload-url; nothing sent.", file=sys.stderr)

@@ -392,6 +392,33 @@ class TestHistoryStore(unittest.TestCase):
                        "jest-junit", "junit-[hash].xml"):
             self.assertIn(needle, text)
 
+    def test_unwritable_side_effects_never_break_build(self):
+        # Read-only workspace: annotations/quarantine/payload/outputs
+        # paths that cannot be written must warn, not crash (exit 0).
+        directory = tempfile.mkdtemp()
+        xml = write_run(directory, 0, [("Suite", "test_a", "pass", 1.0)])
+        blocked = os.path.join(directory, "blocked")
+        os.mkdir(blocked)  # a directory: open(..., "w") raises OSError
+        old = os.environ.get("GITHUB_OUTPUT")
+        os.environ["GITHUB_OUTPUT"] = blocked
+        try:
+            rc = flakeledger.main([
+                xml, "--preview", "--payload-file", blocked,
+                "--annotations", blocked, "--quarantine", blocked])
+        finally:
+            if old is None:
+                os.environ.pop("GITHUB_OUTPUT", None)
+            else:
+                os.environ["GITHUB_OUTPUT"] = old
+        self.assertEqual(rc, 0)
+
+    def test_action_yml_python_fallback_wired(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
+        with open(path) as fh:
+            yml = fh.read()
+        self.assertIn("command -v python3 || command -v python", yml)
+        self.assertIn("FlakeLedger skipped: no python3/python", yml)
+
     def test_action_yml_history_cache_wired(self):
         path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
         with open(path) as fh:

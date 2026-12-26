@@ -101,6 +101,15 @@ runs:
         FL_HISTORY: ${{ inputs.history }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
+        # Container jobs and some Windows/self-hosted runners have no
+        # python3 (or only python). Never break a build over our runtime.
+        FL_PYTHON="$(command -v python3 || command -v python || true)"
+        if [ -z "$FL_PYTHON" ]; then
+          echo "::warning::FlakeLedger skipped: no python3/python on this runner. Add actions/setup-python before this step to enable the flake report."
+          echo "## FlakeLedger skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "No python3/python found on this runner, so no report was generated. Add \`actions/setup-python\` before the FlakeLedger step." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
         args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
         if [ "$FL_ATTRIBUTION" = "false" ]; then args+=(--no-attribution); fi
         if [ "$FL_HASH_NAMES" = "true" ]; then args+=(--hash-names --hash-salt "$FL_HASH_SALT"); fi
@@ -120,10 +129,10 @@ runs:
         # Quoted on purpose: flakeledger.py expands the glob itself, so a
         # pattern with no matches warns instead of crashing the build.
         if [ -n "$FL_JUNIT_GLOB" ]; then
-          python3 "${{ github.action_path }}/flakeledger.py" "$FL_JUNIT_GLOB" \
+          "$FL_PYTHON" "${{ github.action_path }}/flakeledger.py" "$FL_JUNIT_GLOB" \
             "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
         else
-          python3 "${{ github.action_path }}/flakeledger.py" \
+          "$FL_PYTHON" "${{ github.action_path }}/flakeledger.py" \
             "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
         fi
         # Print annotations to step stdout so the runner parses them into
