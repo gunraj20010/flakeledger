@@ -36,7 +36,17 @@ whether a red build is real or just a known flake.</p>
 # ... run your tests, emitting JUnit XML ...
 - uses: gunraj20010/flakeledger@v1
   if: always()</pre>
-<p>That is the whole setup — it auto-detects JUnit XML in the usual places (test-results/, reports/, junit*.xml, Maven/Gradle dirs), and if it finds none it warns in the job summary instead of failing your build. FlakeLedger reads the JUnit results your test
+<p><strong>Step 0:</strong> most runners don't emit JUnit XML until asked (Maven/Gradle reports already do). Copy your line into the test step:</p>
+<table>
+<tr><th>Runner</th><th>Emit JUnit XML</th></tr>
+<tr><td>pytest</td><td><code>pytest --junitxml=test-results/junit.xml</code></td></tr>
+<tr><td>Vitest</td><td><code>vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml</code></td></tr>
+<tr><td>Playwright</td><td><code>reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]</code></td></tr>
+<tr><td>Jest</td><td>add <code>['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]</code> to <code>reporters</code></td></tr>
+<tr><td>Go</td><td><code>gotestsum --junitfile test-results/junit.xml -- -count=1 ./...</code></td></tr>
+<tr><td>Cypress</td><td><code>reporter: 'junit'</code>, <code>reporterOptions.mochaFile: 'results/junit-[hash].xml'</code></td></tr>
+</table>
+<p>That is the whole setup — it auto-detects JUnit XML in the usual places (test-results/, reports/, junit*.xml, Maven/Gradle dirs), and if it finds none it warns in the job summary (with the table above) instead of failing your build. FlakeLedger reads the JUnit results your test
 runner already emits, writes a waste report to the job summary, and produces
 <code>flakeledger-quarantine.json</code>. Works with pytest, Jest, Vitest,
 Playwright, Cypress, Go (gotestsum) and anything else that emits JUnit XML.</p>

@@ -20,6 +20,18 @@ and quarantines them before they block the next merge.
 - uses: gunraj20010/flakeledger@v1
   if: always()
 ```
+**Step 0 — make your runner emit JUnit XML** (most don't until asked;
+Maven/Gradle reports already are JUnit and auto-detected):
+
+| Runner | One line |
+|---|---|
+| pytest | `pytest --junitxml=test-results/junit.xml` |
+| Vitest | `vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml` |
+| Playwright | `reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]` in config |
+| Jest | add `['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]` to `reporters` |
+| Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` |
+| Cypress | `reporter: 'junit'`, `reporterOptions.mochaFile: 'results/junit-[hash].xml'` |
+
 That is the whole install. FlakeLedger auto-detects JUnit XML in the usual
 places (`test-results/`, `reports/`, `junit*.xml`, Maven/Gradle report
 dirs). If your runner writes elsewhere, add

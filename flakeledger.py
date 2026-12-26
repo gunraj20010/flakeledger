@@ -106,9 +106,23 @@ def no_results_report(unmatched, bad, attribution=True):
         "If your runner writes JUnit XML elsewhere, point at it:",
         "", "```yaml", "- uses: gunraj20010/flakeledger@v1", "  with:",
         '    junit-glob: "path/to/*.xml"', "```", "",
-        "Most runners need a JUnit reporter enabled first (pytest: "
-        "`--junitxml=...`, Jest/Vitest: `jest-junit` / junit reporter, "
-        "Playwright: `reporter: [['junit', ...]]`). Guides: "
+        "Most runners do not emit JUnit XML until you ask. Copy the line "
+        "for yours into the test step, then re-run — FlakeLedger "
+        "auto-detects `test-results/`:", "",
+        "- pytest: `pytest --junitxml=test-results/junit.xml`",
+        "- Vitest: `vitest run --reporter=default --reporter=junit "
+        "--outputFile.junit=test-results/junit.xml`",
+        "- Playwright: `reporter: [['list'], ['junit', "
+        "{ outputFile: 'test-results/junit.xml' }]]` in the config",
+        "- Jest: add `['jest-junit', { outputDirectory: 'test-results', "
+        "outputName: 'junit.xml' }]` to `reporters` in the Jest config",
+        "- Go: `gotestsum --junitfile test-results/junit.xml -- "
+        "-count=1 ./...`",
+        "- Cypress: `reporter: 'junit'` with "
+        "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
+        "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
+        "and auto-detected.", "",
+        "Per-runner guides: "
         "https://gunraj20010.github.io/flakeledger/",
     ]
     if unmatched:

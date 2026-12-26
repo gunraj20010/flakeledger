@@ -42,7 +42,9 @@ class TestSite(unittest.TestCase):
         for needle in ("https://github.com/gunraj20010/flakeledger",
                        "gunraj20010/flakeledger@v1", "copyBtn",
                        "waste-report-example.html", "/discussions",
-                       "metrics.html"):
+                       "metrics.html",
+                       "pytest --junitxml=test-results/junit.xml",
+                       "gotestsum --junitfile"):
             self.assertIn(needle, text, f"landing missing {needle}")
 
 

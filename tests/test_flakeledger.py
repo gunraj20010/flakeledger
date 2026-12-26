@@ -361,6 +361,16 @@ class TestHistoryStore(unittest.TestCase):
                          flakeledger.MAX_HISTORY_RUNS)
         self.assertEqual(merged[-1]["run_id"], "r60")
 
+    def test_no_results_report_gives_exact_runner_commands(self):
+        # First-install failure mode: runner never emitted JUnit. The
+        # job summary must hand over copy-paste lines, not a vague hint.
+        text = flakeledger.no_results_report([], [])
+        for needle in ("pytest --junitxml=test-results/junit.xml",
+                       "--outputFile.junit=test-results/junit.xml",
+                       "gotestsum --junitfile test-results/junit.xml",
+                       "jest-junit", "junit-[hash].xml"):
+            self.assertIn(needle, text)
+
     def test_action_yml_history_cache_wired(self):
         path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
         with open(path) as fh:
