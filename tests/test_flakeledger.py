@@ -181,6 +181,20 @@ class TestGithubOutputs(unittest.TestCase):
         self.assertEqual(out["wasted-usd-est"], "0.0300")
         self.assertNotIn("test_flaky", json.dumps(out))
 
+    def test_headline_line_for_step_log(self):
+        d = tempfile.mkdtemp()
+        files = [write_run(d, i, [("Suite", "test_flaky", s, 60.0)])
+                 for i, s in enumerate(
+                     ["pass", "fail", "pass", "fail", "pass", "fail"])]
+        rows = flakeledger.analyse(files, minute_rate=0.01)
+        line = flakeledger.headline_line(rows, 6)
+        self.assertIn("1 flaky test(s) across 6 run(s)", line)
+        self.assertIn("1 quarantine candidate(s)", line)
+        self.assertIn("job summary", line)
+        self.assertNotIn("test_flaky", line)  # counts only, no names
+        clean = flakeledger.headline_line([], 1)
+        self.assertIn("no flaky tests detected across 1 run(s)", clean)
+
     def test_write_github_outputs_appends_and_noops(self):
         self.assertEqual(flakeledger.write_github_outputs([], ""), {})
         d = tempfile.mkdtemp()

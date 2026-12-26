@@ -260,6 +260,23 @@ def summary_outputs(rows):
         "wasted-usd-est": f"{sum(r['wasted_usd_est'] for r in flaky):.4f}",
     }
 
+def headline_line(rows, n_runs):
+    """One-line result for the step log. The full report goes to the job
+    summary, which many first-time installers never open; without this
+    line the step looks like it did nothing and gets removed. Counts
+    only, no test names."""
+    out = summary_outputs(rows)
+    flaky = int(out["flaky-count"])
+    quarantine = int(out["quarantine-count"])
+    if flaky:
+        return (f"FlakeLedger: {flaky} flaky test(s) across {n_runs} run(s), "
+                f"{quarantine} quarantine candidate(s), est. "
+                f"{out['wasted-minutes-est']} CI minutes wasted on reruns "
+                f"(${out['wasted-usd-est']}). Full report in the job summary.")
+    return (f"FlakeLedger: no flaky tests detected across {n_runs} run(s) "
+            f"yet (history builds each run; flakes surface from run 2). "
+            f"Full report in the job summary.")
+
 def write_github_outputs(rows, path):
     """Append summary_outputs() to a $GITHUB_OUTPUT file. No-op if unset."""
     if not path:
@@ -629,6 +646,10 @@ def main(argv=None):
                 json.dump([], fh, indent=2)
         print("[]" if a.json else no_results_report(
             unmatched, bad, attribution=not a.no_attribution))
+        if not a.json:
+            print("FlakeLedger: no JUnit test results found — nothing "
+                  "analysed. See the job summary for the one line that "
+                  "makes your runner emit them.", file=sys.stderr)
         return 2 if a.strict else 0
     # Cross-run history: prior runs from the local store (restored from
     # the customer's Actions cache by the Action). Current run_ids are
@@ -680,6 +701,10 @@ def main(argv=None):
             print(f"FlakeLedger: quarantine file not written ({exc}).",
                   file=sys.stderr)
     print(json.dumps(rows, indent=2) if a.json else report_md(rows, n_runs, attribution=not a.no_attribution))
+    if not a.json:
+        # stderr: the Action redirects stdout to the job summary, so
+        # this is the line installers actually see in the step log.
+        print(headline_line(rows, n_runs), file=sys.stderr)
     # Payload preview / upload. Default and --preview: dry-run, send nothing.
     records = build_payload(files, repo_id=a.repo_id, run_id=a.run_id,
                             commit_sha=a.commit_sha, branch=a.branch,
