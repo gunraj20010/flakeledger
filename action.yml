@@ -8,6 +8,9 @@ inputs:
   strict:
     description: "Fail the step when no usable JUnit results are found (default false: warn in the job summary, never break the build)"
     default: "false"
+  history:
+    description: "Remember prior runs via your repo's Actions cache so one JUnit file per CI run still builds flake history (test results only, stays in your repo; set false to disable)"
+    default: "true"
   minute-rate:
     description: USD per CI minute for the waste estimate
     default: "0.006"
@@ -63,6 +66,18 @@ outputs:
 runs:
   using: composite
   steps:
+    # Cross-run history in the customer's own Actions cache: most CI runs
+    # produce one JUnit file, so without this a test can never be seen to
+    # both pass and fail. Test results only; never leaves the repo.
+    - if: inputs.history != 'false'
+      continue-on-error: true
+      uses: actions/cache/restore@v4
+      with:
+        path: .flakeledger/history.json
+        key: flakeledger-history-${{ github.ref_name }}-${{ github.run_id }}
+        restore-keys: |
+          flakeledger-history-${{ github.ref_name }}-
+          flakeledger-history-
     - id: flakeledger
       shell: bash
       env:
@@ -79,6 +94,7 @@ runs:
         FL_ANNOTATIONS: ${{ inputs.annotations }}
         FL_JUNIT_GLOB: ${{ inputs.junit-glob }}
         FL_STRICT: ${{ inputs.strict }}
+        FL_HISTORY: ${{ inputs.history }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
@@ -96,6 +112,7 @@ runs:
         fi
         if [ "$FL_ANNOTATIONS" != "false" ]; then args+=(--annotations "$RUNNER_TEMP/flakeledger-annotations.txt"); fi
         if [ "$FL_STRICT" = "true" ]; then args+=(--strict); fi
+        if [ "$FL_HISTORY" != "false" ]; then args+=(--history-store .flakeledger/history.json); fi
         # Quoted on purpose: flakeledger.py expands the glob itself, so a
         # pattern with no matches warns instead of crashing the build.
         if [ -n "$FL_JUNIT_GLOB" ]; then
@@ -110,6 +127,12 @@ runs:
         if [ "$FL_ANNOTATIONS" != "false" ] && [ -f "$RUNNER_TEMP/flakeledger-annotations.txt" ]; then
           cat "$RUNNER_TEMP/flakeledger-annotations.txt" || true
         fi
+    - if: always() && inputs.history != 'false'
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: .flakeledger/history.json
+        key: flakeledger-history-${{ github.ref_name }}-${{ github.run_id }}
 
 branding:
   icon: "activity"

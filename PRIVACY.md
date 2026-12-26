@@ -12,6 +12,9 @@ charging money (flagged at the end).
 - We collect test results, not your code. No source, no logs, no secrets,
   no failure messages, no stack traces, no environment variables.
 - You can preview the exact payload before anything is uploaded.
+- Cross-run history (last 50 runs) is stored only in your own repo's
+  GitHub Actions cache (`.flakeledger/history.json`), under your
+  control; disable with `history: "false"` or delete the cache.
 - Test names can be hashed so even they never leave your CI in plain text.
 - Your data is never sold, never used to train models (there is no
   model), and benchmarks are aggregates only.

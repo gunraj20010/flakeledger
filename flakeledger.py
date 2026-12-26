@@ -110,9 +110,22 @@ def no_results_report(unmatched, bad, attribution=True):
         lines += ["", ATTRIBUTION]
     return "\n".join(lines) + "\n"
 
-def analyse(run_files, minute_rate=0.006, rerun_factor=1.0):
+def analyse(run_files, minute_rate=0.006, rerun_factor=1.0,
+            history_records=()):
+    """Rank tests over run_files plus optional prior-run payload records.
+
+    history_records is what makes a normal install work: most CI runs
+    produce ONE JUnit file, so flakiness (pass AND fail across runs) is
+    invisible without remembering earlier runs. The Action keeps those
+    records in the customer's own Actions cache; nothing leaves the repo.
+    """
     history = defaultdict(list)   # tid -> [status,...]
     durations = defaultdict(list)
+    for r in history_records:
+        if r.get("status") in ("pass", "fail") and r.get("test_id"):
+            history[r["test_id"]].append(r["status"])
+            durations[r["test_id"]].append(
+                float(r.get("duration_seconds") or 0))
     for f in run_files:
         for tid, (status, secs) in parse_run(f).items():
             if status != "skip":
@@ -139,6 +152,42 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0):
         })
     rows.sort(key=lambda r: (-r["flaky"], -r["wasted_minutes_est"], -r["fails"]))
     return rows
+
+MAX_HISTORY_RUNS = 50
+
+def load_history_store(path):
+    """Prior-run payload records from the local history store (the Action
+    restores it from the customer's Actions cache). Missing or corrupt
+    store = empty history, never a failed build."""
+    try:
+        with open(path) as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    return [r for r in data if isinstance(r, dict)
+            and r.get("test_id") and r.get("status") in ("pass", "fail")]
+
+def update_history_store(path, prior, current, max_runs=MAX_HISTORY_RUNS):
+    """Append this run's records to the store, replacing any records with
+    the same run_id (a re-run must not double-count), keeping only the
+    most recent `max_runs` distinct runs. Returns the stored records."""
+    current_ids = {r.get("run_id") for r in current}
+    merged = [r for r in prior if r.get("run_id") not in current_ids]
+    merged += current
+    run_order = []
+    for r in merged:
+        if r.get("run_id") not in run_order:
+            run_order.append(r.get("run_id"))
+    keep = set(run_order[-max_runs:])
+    merged = [r for r in merged if r.get("run_id") in keep]
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, "w") as fh:
+        json.dump(merged, fh)
+    return merged
 
 def summary_outputs(rows):
     """Machine-readable headline numbers for $GITHUB_OUTPUT, so later
@@ -216,6 +265,13 @@ def report_md(rows, n_runs, attribution=True):
         lines.append("| _No flaky tests detected in these runs_ | | | | | |")
     lines += ["", "Quarantine candidates (flaky, fail rate >= 10%, >= 5 runs): "
               + (", ".join(f"`{r['test']}`" for r in flaky if r["fail_rate"] >= 0.10 and r["runs"] >= 5) or "none")]
+    if n_runs < 5:
+        lines += ["", f"Building history: {n_runs} run(s) recorded so far. "
+                  "A test can only be called flaky once it has both passed "
+                  "and failed across runs, and quarantine needs >= 5 runs — "
+                  "keep the Action in your workflow and this report fills "
+                  "in from the next runs. History is kept in your own "
+                  "Actions cache; nothing leaves your repo."]
     if attribution:
         lines += ["", ATTRIBUTION]
     return "\n".join(lines) + "\n"
@@ -401,12 +457,23 @@ def pr_number_from_event(event_path):
 
 def run_pr_comment(run_files, history_file="", threshold=0.10, repo="",
                    pr_number=None, token="", api_url="https://api.github.com",
-                   opener=None, attribution=True):
+                   opener=None, attribution=True, history_records=()):
     """Current run = last JUnit file. History = history_file if given,
-    else all earlier files. Returns (overall, action, url)."""
+    else prior-run records from the history store, else earlier files.
+    Returns (overall, action, url)."""
     current = parse_run(run_files[-1])
     failing = sorted(t for t, (s, _x) in current.items() if s == "fail")
-    history = load_history(history_file) if history_file else history_from_runs(run_files[:-1])
+    if history_file:
+        history = load_history(history_file)
+    elif history_records:
+        history = {}
+        for r in history_records:
+            h = history.setdefault(r["test_id"],
+                                   {"runs": 0, "fails": 0, "passes": 0})
+            h["runs"] += 1
+            h["fails" if r["status"] == "fail" else "passes"] += 1
+    else:
+        history = history_from_runs(run_files[:-1])
     overall, rows = verdict_for(failing, history, threshold)
     body = pr_comment_md(overall, rows, threshold, attribution=attribution)
     action, url = post_or_update_pr_comment(repo, pr_number, body, token,
@@ -446,7 +513,9 @@ def main(argv=None):
     p.add_argument("--pr-number", type=int, default=None,
                    help="PR number (default: from GITHUB_EVENT_PATH)")
     p.add_argument("--history-file", default="",
-                   help="JSON history for the verdict (analyse rows or payload records); default: all JUnit files except the last")
+                   help="JSON history for the verdict (analyse rows or payload records); default: history store, else all JUnit files except the last")
+    p.add_argument("--history-store", default="",
+                   help="local JSON store of prior runs' test results, read before analysis and updated after (the Action restores/saves it via your Actions cache, so one JUnit file per CI run still builds flake history; nothing leaves your repo)")
     p.add_argument("--no-attribution", action="store_true",
                    help="omit the one-line FlakeLedger footer from the report and PR comment")
     p.add_argument("--annotations", metavar="FILE", default="",
@@ -481,7 +550,26 @@ def main(argv=None):
         print("[]" if a.json else no_results_report(
             unmatched, bad, attribution=not a.no_attribution))
         return 2 if a.strict else 0
-    rows = analyse(files, a.minute_rate)
+    # Cross-run history: prior runs from the local store (restored from
+    # the customer's Actions cache by the Action). Current run_ids are
+    # excluded so a re-run of the same workflow never double-counts.
+    local_records = build_payload(files, repo_id=a.repo_id,
+                                  run_id=a.run_id,
+                                  commit_sha=a.commit_sha, branch=a.branch,
+                                  timestamp=a.timestamp)
+    prior = []
+    if a.history_store:
+        current_ids = {r["run_id"] for r in local_records}
+        prior = [r for r in load_history_store(a.history_store)
+                 if r.get("run_id") not in current_ids]
+    rows = analyse(files, a.minute_rate, history_records=prior)
+    n_runs = len({r.get("run_id") for r in prior}) + len(files)
+    if a.history_store:
+        try:
+            update_history_store(a.history_store, prior, local_records)
+        except OSError as exc:  # history must never break the build
+            print(f"FlakeLedger: history store not updated ({exc}).",
+                  file=sys.stderr)
     write_github_outputs(rows, os.environ.get("GITHUB_OUTPUT", ""))
     if a.annotations:
         with open(a.annotations, "w") as fh:
@@ -497,7 +585,7 @@ def main(argv=None):
              for r in rows if r["flaky"] and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
         with open(a.quarantine, "w") as fh:
             json.dump({"quarantine": q}, fh, indent=2)
-    print(json.dumps(rows, indent=2) if a.json else report_md(rows, len(files), attribution=not a.no_attribution))
+    print(json.dumps(rows, indent=2) if a.json else report_md(rows, n_runs, attribution=not a.no_attribution))
     # Payload preview / upload. Default and --preview: dry-run, send nothing.
     records = build_payload(files, repo_id=a.repo_id, run_id=a.run_id,
                             commit_sha=a.commit_sha, branch=a.branch,
@@ -534,7 +622,8 @@ def main(argv=None):
                     threshold=a.flake_threshold, repo=a.repo_id,
                     pr_number=pr, token=token,
                     api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
-                    attribution=not a.no_attribution)
+                    attribution=not a.no_attribution,
+                    history_records=prior)
                 print(f"FlakeLedger: PR verdict '{overall}' comment {action}: {url}")
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 print(f"FlakeLedger: PR comment failed ({exc}); build not failed.",

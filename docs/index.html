@@ -52,6 +52,7 @@ Playwright, Cypress, Go (gotestsum) and anything else that emits JUnit XML.</p>
 <li><strong>Waste report:</strong> flaky tests ranked by reruns triggered and CI minutes burned, priced at your minute rate.</li>
 <li><strong>PR verdict:</strong> one comment per PR — "is this red real?" — with the flake probability from your history. Opt-in, needs <code>pull-requests: write</code>.</li>
 <li><strong>Quarantine list:</strong> JSON of known flakes with owner/expiry fields, so quarantines get fixed, not forgotten.</li>
+<li><strong>History builds itself:</strong> the last 50 runs' test results are remembered in your own Actions cache, so one JUnit file per CI run still surfaces flakes from run 2 (quarantine from run 5). Opt out with <code>history: "false"</code>.</li>
 <li><strong>Private by design:</strong> runs inside your CI; test results only — no source code, logs or secrets leave your repo. Upload is opt-in and previewed field-by-field first.</li>
 <li><strong>Deterministic statistics,</strong> no AI black box. Open source (Apache-2.0).</li>
 </ul>

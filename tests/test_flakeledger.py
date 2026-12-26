@@ -288,5 +288,67 @@ class TestZeroConfig(unittest.TestCase):
         self.assertIn('"$FL_JUNIT_GLOB"', yml)
 
 
+class TestHistoryStore(unittest.TestCase):
+    """Cross-run history: one JUnit file per CI run must still detect
+    flakes from the second run on (the normal install)."""
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.store = os.path.join(self.dir, ".flakeledger", "history.json")
+
+    def run_once(self, index, status, run_id):
+        path = write_run(self.dir, index, [("Suite", "test_flaky", status, 60.0)])
+        out = os.path.join(self.dir, f"payload-{index}.json")
+        return flakeledger.main([path, "--history-store", self.store,
+                                 "--run-id", run_id,
+                                 "--payload-file", out])
+
+    def test_second_run_detects_flake_from_history(self):
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            self.assertEqual(self.run_once(0, "pass", "run-1"), 0)
+        self.assertIn("Building history: 1 run(s)", buf.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            self.assertEqual(self.run_once(1, "fail", "run-2"), 0)
+        report = buf.getvalue()
+        self.assertIn("Runs analysed: 2", report)
+        self.assertIn("Flaky tests: 1", report)
+        self.assertIn("Suite::test_flaky", report)
+
+    def test_rerun_same_run_id_does_not_double_count(self):
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.run_once(0, "pass", "run-1")
+            self.run_once(0, "pass", "run-1")
+        records = flakeledger.load_history_store(self.store)
+        self.assertEqual(len(records), 1)
+
+    def test_corrupt_store_is_empty_history_not_fatal(self):
+        os.makedirs(os.path.dirname(self.store))
+        with open(self.store, "w") as fh:
+            fh.write("{not json")
+        self.assertEqual(flakeledger.load_history_store(self.store), [])
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(self.run_once(0, "pass", "run-1"), 0)
+
+    def test_store_caps_at_max_runs(self):
+        prior = [{"run_id": f"r{i}", "test_id": "S::t", "status": "pass",
+                  "duration_seconds": 1.0} for i in range(60)]
+        current = [{"run_id": "r60", "test_id": "S::t", "status": "fail",
+                    "duration_seconds": 1.0}]
+        merged = flakeledger.update_history_store(self.store, prior, current)
+        self.assertEqual(len({r["run_id"] for r in merged}),
+                         flakeledger.MAX_HISTORY_RUNS)
+        self.assertEqual(merged[-1]["run_id"], "r60")
+
+    def test_action_yml_history_cache_wired(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
+        with open(path) as fh:
+            yml = fh.read()
+        self.assertIn("actions/cache/restore@v4", yml)
+        self.assertIn("actions/cache/save@v4", yml)
+        self.assertIn("--history-store .flakeledger/history.json", yml)
+
+
 if __name__ == "__main__":
     unittest.main()

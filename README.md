@@ -32,6 +32,13 @@ show up in the PR Checks tab (disable with `annotations: "false"`), and
 writes a `flakeledger-quarantine.json` your workflow can read to skip
 known flakes without deleting them.
 
+**History builds itself.** A test is only flaky if it has both passed
+and failed across runs, and most CI runs produce one JUnit file — so
+FlakeLedger remembers the last 50 runs' test results in your own repo's
+Actions cache (`.flakeledger/history.json`, test results only, nothing
+leaves your repo). Run 1 records a baseline; flakes surface from run 2,
+quarantine candidates from run 5. Disable with `history: "false"`.
+
 ## Outputs: gate or notify on waste
 
 Give the step an `id` and later steps can read the headline numbers —
