@@ -70,6 +70,35 @@ class TestServer(unittest.TestCase):
         bad2 = synthetic_run(98, False); bad2["tests"][0]["log"] = "stack trace"
         code, _ = req("POST", "/ingest", bad2); self.assertEqual(code, 400)
 
+    def test_06_root_landing(self):
+        code, body = req("GET", "/")
+        self.assertEqual(code, 200)
+        self.assertIn("gunraj20010/flakeledger@v1", body)
+        self.assertIn("/report/", body)
+
+    def test_07_action_record_list_ingest(self):
+        # SYNTHETIC: the Action's exact 9-field payload, 2 runs grouped.
+        def rec(run, status):
+            return {"schema_version": 1, "repo_id": "synthetic/action",
+                    "run_id": str(run), "commit_sha": "abc", "branch": "main",
+                    "test_id": "Suite::test_flaky", "status": status,
+                    "duration_seconds": 30, "timestamp": "2026-12-26T00:00:00Z"}
+        code, body = req("POST", "/ingest", [rec(1, "fail"), rec(2, "pass")])
+        self.assertEqual(code, 201, body)
+        d = json.loads(body)
+        self.assertEqual((d["runs"], d["stored"], d["report"]),
+                         (2, 2, "/report/synthetic/action"))
+        code, body = req("GET", "/report/synthetic/action?format=json")
+        d = json.loads(body)
+        self.assertEqual((d["runs_analysed"], d["flaky_tests"]), (2, 1))
+        # duplicate re-upload stores nothing new
+        code, body = req("POST", "/ingest", [rec(1, "fail"), rec(2, "pass")])
+        self.assertEqual(json.loads(body)["stored"], 0)
+        # unknown field in a record is rejected (no smuggled logs/source)
+        bad = rec(3, "pass"); bad["log"] = "stack trace"
+        self.assertEqual(req("POST", "/ingest", [bad])[0], 400)
+        self.assertEqual(req("POST", "/ingest", [])[0], 400)
+
     def test_05_validation_and_limits(self):
         self.assertEqual(req("POST", "/ingest", {"repo": "nope", "run_id": "1", "tests": []})[0], 400)
         bad = synthetic_run(97, False); bad["tests"][0]["status"] = "exploded"

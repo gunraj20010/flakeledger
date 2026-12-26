@@ -21,7 +21,10 @@ inputs:
     description: "Opt-in only: upload the exact previewed payload. Nothing is ever sent unless this is true"
     default: "false"
   upload-url:
-    description: Upload endpoint (required when upload is true)
+    description: Upload endpoint (required when upload is true; hosted dashboard ingest URL)
+    default: ""
+  api-key:
+    description: Hosted-dashboard API key for upload (pass from a secret; sent as X-FlakeLedger-Api-Key)
     default: ""
   hash-names:
     description: Replace test ids in the payload with salted SHA-256 hashes
@@ -84,6 +87,7 @@ runs:
         FL_MINUTE_RATE: ${{ inputs.minute-rate }}
         FL_UPLOAD: ${{ inputs.upload }}
         FL_UPLOAD_URL: ${{ inputs.upload-url }}
+        FL_API_KEY: ${{ inputs.api-key }}
         FL_HASH_NAMES: ${{ inputs.hash-names }}
         FL_HASH_SALT: ${{ inputs.hash-salt }}
         FL_PR_COMMENT: ${{ inputs.pr-comment }}
@@ -106,7 +110,7 @@ runs:
           if [ -n "$FL_HISTORY_FILE" ]; then args+=(--history-file "$FL_HISTORY_FILE"); fi
         fi
         if [ "$FL_UPLOAD" = "true" ]; then
-          args+=(--upload --upload-url "$FL_UPLOAD_URL")
+          args+=(--upload --upload-url "$FL_UPLOAD_URL" --api-key "$FL_API_KEY")
         else
           args+=(--preview)
         fi

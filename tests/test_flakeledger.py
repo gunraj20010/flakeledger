@@ -112,8 +112,8 @@ class TestPayloadPreview(unittest.TestCase):
     def test_upload_only_when_opted_in(self):
         sent = {}
         orig = flakeledger.upload_payload
-        flakeledger.upload_payload = lambda recs, url: sent.update(
-            n=len(recs), url=url) or 201
+        flakeledger.upload_payload = lambda recs, url, api_key="": sent.update(
+            n=len(recs), url=url, api_key=api_key) or 201
         try:
             import contextlib, io
             with contextlib.redirect_stdout(io.StringIO()):
@@ -121,10 +121,10 @@ class TestPayloadPreview(unittest.TestCase):
             self.assertEqual(sent, {})  # preview never uploads
             with contextlib.redirect_stdout(io.StringIO()):
                 rc = flakeledger.main([self.file, "--upload",
-                                       "--upload-url", "https://example.invalid/ingest",
+                                       "--upload-url", "https://example.invalid/ingest", "--api-key", "k1",
                                        "--payload-file", ""])
             self.assertEqual(rc, 0)
-            self.assertEqual(sent["n"], 2)
+            self.assertEqual(sent["n"], 2); self.assertEqual(sent["api_key"], "k1")
         finally:
             flakeledger.upload_payload = orig
 

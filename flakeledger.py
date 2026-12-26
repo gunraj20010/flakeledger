@@ -306,11 +306,14 @@ def build_payload(run_files, repo_id="", run_id="", commit_sha="",
             })
     return records
 
-def upload_payload(records, url, timeout=10):
-    """POST payload JSON. Only ever called behind explicit opt-in."""
+def upload_payload(records, url, timeout=10, api_key=""):
+    """POST payload JSON. Only ever called behind explicit opt-in.
+    api_key (hosted dashboard) goes in X-FlakeLedger-Api-Key, never printed."""
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["X-FlakeLedger-Api-Key"] = api_key
     req = urllib.request.Request(
-        url, data=json.dumps(records).encode(),
-        headers={"Content-Type": "application/json"}, method="POST")
+        url, data=json.dumps(records).encode(), headers=headers, method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.status
 
@@ -499,6 +502,8 @@ def main(argv=None):
                    help="opt-in: actually upload the payload. Without this flag nothing is ever sent")
     p.add_argument("--upload-url", default=os.environ.get("FLAKELEDGER_UPLOAD_URL", ""),
                    help="upload endpoint (required with --upload)")
+    p.add_argument("--api-key", default=os.environ.get("FLAKELEDGER_API_KEY", ""),
+                   help="hosted-dashboard API key (sent as X-FlakeLedger-Api-Key; pass from a secret)")
     p.add_argument("--hash-names", action="store_true",
                    help="replace test ids in the payload with salted SHA-256 hashes")
     p.add_argument("--hash-salt", default=os.environ.get("FLAKELEDGER_HASH_SALT", ""),
@@ -598,8 +603,13 @@ def main(argv=None):
         if not a.upload_url:
             print("FlakeLedger: --upload set but no --upload-url; nothing sent.", file=sys.stderr)
             return 2
-        status = upload_payload(records, a.upload_url)
-        print(f"FlakeLedger: uploaded {len(records)} test results (HTTP {status}).")
+        try:
+            status = upload_payload(records, a.upload_url, api_key=a.api_key)
+            print(f"FlakeLedger: uploaded {len(records)} test results (HTTP {status}).")
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            # Opt-in upload must never break the customer's build.
+            print(f"FlakeLedger: upload failed ({exc}); build not failed.",
+                  file=sys.stderr)
     else:
         print("## Payload preview (dry-run — nothing uploaded)")
         print(f"{len(records)} test results, exactly 9 fields each "

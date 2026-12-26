@@ -70,7 +70,8 @@ you explicitly opt in:
   with:
     junit-glob: "test-results/*.xml"
     upload: "true"            # default "false": preview only, nothing sent
-    upload-url: "https://your-ingest.example/ingest"
+    upload-url: "https://flakeledger-production.up.railway.app/ingest"
+    api-key: ${{ secrets.FLAKELEDGER_API_KEY }}  # hosted-dashboard key
     hash-names: "true"        # optional: salted SHA-256 test ids
     hash-salt: ${{ secrets.FLAKELEDGER_HASH_SALT }}
 ```
@@ -121,10 +122,13 @@ be analyse rows (`[{"test","runs","fails","passes"}]`) or payload records
 (`[{"test_id","status"}]`). If the token or PR number is missing, the
 comment is skipped with a warning — it never fails your build.
 
-## Hosted dashboard (Railway-ready)
+## Hosted dashboard (live)
 
-`server.py` is the hosted ingest + dashboard MVP: `POST /ingest` stores one
-run's test results (strict schema — source code/logs/secrets are rejected),
+Live at **https://flakeledger-production.up.railway.app/** — the Action's
+opt-in upload sends the exact 9-field payload previewed in your job summary
+to `POST /ingest` there (with your `api-key`), and your ranked report renders
+at `/report/<owner>/<repo>`. `server.py` is that ingest + dashboard
+(strict schema — source code/logs/secrets are rejected),
 `GET /report/<owner>/<name>` renders the ranked waste report (flaky tests by
 wasted minutes, waste total, quarantine candidates with expiry; `?format=json`
 for JSON), `GET /health` is public. Stdlib Python + SQLite, no dependencies.

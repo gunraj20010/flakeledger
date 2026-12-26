@@ -6,8 +6,11 @@ code, logs or secrets), stores them in SQLite, renders a ranked flaky-test
 waste report per repo.
 
 Endpoints:
+  GET  /                       -> landing page (install + links)
   GET  /health                 -> {"status":"ok",...}
-  POST /ingest                 -> store one CI run's test results (JSON)
+  POST /ingest                 -> store CI run test results (JSON). Accepts
+                                  the Action's exact 9-field record list
+                                  (PRIVACY.md) or the {repo,tests} object.
   GET  /report/<owner>/<name>  -> HTML report (?format=json for JSON)
 
 Ingest payload (strict schema; unknown fields are rejected so source code
@@ -36,6 +39,12 @@ REPO_RE = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 STATUSES = {"pass", "fail", "skip"}
 TOP_FIELDS = {"repo", "run_id", "commit", "branch", "tests"}
 TEST_FIELDS = {"id", "status", "seconds"}
+# The Action's upload payload: one record per test result, exactly these
+# 9 fields (PRIVACY.md). The preview a user sees is byte-for-byte what
+# /ingest accepts here -- no second, undocumented wire format.
+RECORD_FIELDS = {"schema_version", "repo_id", "run_id", "commit_sha",
+                 "branch", "test_id", "status", "duration_seconds",
+                 "timestamp"}
 
 DB_PATH = os.environ.get("FLAKELEDGER_DB", os.path.join(os.path.dirname(__file__), "flakeledger.db"))
 INGEST_TOKEN = os.environ.get("FLAKELEDGER_INGEST_TOKEN", "")
@@ -161,24 +170,85 @@ def validate(payload):
     return None
 
 
+def normalise(payload):
+    """Return (runs, error). Accepts the Action's 9-field record list
+    (grouped by repo_id/run_id) or a single {repo, run_id, tests} object.
+    Strict allow-list either way: unknown fields are rejected."""
+    if isinstance(payload, dict):
+        return [payload], None
+    if not isinstance(payload, list) or not payload:
+        return None, "payload must be a record list or a run object"
+    if len(payload) > MAX_TESTS_PER_RUN:
+        return None, f"too many records (max {MAX_TESTS_PER_RUN})"
+    runs, order = {}, []
+    for r in payload:
+        if not isinstance(r, dict) or set(r) != RECORD_FIELDS:
+            return None, f"each record must have exactly {sorted(RECORD_FIELDS)}"
+        if r.get("schema_version") != 1:
+            return None, "schema_version must be 1"
+        for f in ("repo_id", "run_id", "commit_sha", "branch", "test_id",
+                  "timestamp"):
+            if not isinstance(r[f], str) or len(r[f]) > MAX_ID_LEN:
+                return None, f"{f} must be a short string"
+        if r.get("status") not in STATUSES:
+            return None, "status must be pass, fail or skip"
+        secs = r.get("duration_seconds")
+        if not isinstance(secs, (int, float)) or isinstance(secs, bool) \
+                or not (0 <= secs <= 86400):
+            return None, "duration_seconds must be a number in [0, 86400]"
+        key = (r["repo_id"], r["run_id"])
+        if key not in runs:
+            runs[key] = {"repo": r["repo_id"], "run_id": r["run_id"],
+                         "commit": r["commit_sha"][:200],
+                         "branch": r["branch"][:200], "tests": []}
+            order.append(key)
+        runs[key]["tests"].append({"id": r["test_id"], "status": r["status"],
+                                   "seconds": float(secs)})
+    return [runs[k] for k in order], None
+
+
+def payload_repos(payload):
+    """Repos a payload claims, for per-repo auth before storing anything."""
+    if isinstance(payload, dict):
+        return [payload["repo"]] if isinstance(payload.get("repo"), str) else []
+    if isinstance(payload, list):
+        return sorted({r["repo_id"] for r in payload
+                       if isinstance(r, dict) and isinstance(r.get("repo_id"), str)})
+    return []
+
+
 def ingest(payload):
-    """Store a run. Idempotent on (repo, run_id). Returns (status, dict)."""
-    err = validate(payload)
+    """Store run(s). Idempotent on (repo, run_id). Returns (status, dict)."""
+    runs, err = normalise(payload)
     if err:
         return 400, {"error": err}
-    repo, run_id = payload["repo"], str(payload["run_id"])
+    for run in runs:
+        err = validate(run)
+        if err:
+            return 400, {"error": err}
+    stored = duplicates = 0
     with _lock, db() as conn:
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO runs(repo,run_id,commit_sha,branch) VALUES(?,?,?,?)",
-            (repo, run_id, payload.get("commit"), payload.get("branch")),
-        )
-        if cur.rowcount == 0:
-            return 200, {"repo": repo, "run_id": run_id, "duplicate": True, "stored": 0}
-        conn.executemany(
-            "INSERT INTO results(repo,run_id,test_id,status,seconds) VALUES(?,?,?,?,?)",
-            [(repo, run_id, t["id"], t["status"], float(t.get("seconds", 0))) for t in payload["tests"]],
-        )
-    return 201, {"repo": repo, "run_id": run_id, "duplicate": False, "stored": len(payload["tests"])}
+        for run in runs:
+            repo, run_id = run["repo"], str(run["run_id"])
+            cur = conn.execute(
+                "INSERT OR IGNORE INTO runs(repo,run_id,commit_sha,branch) VALUES(?,?,?,?)",
+                (repo, run_id, run.get("commit"), run.get("branch")),
+            )
+            if cur.rowcount == 0:
+                duplicates += 1
+                continue
+            conn.executemany(
+                "INSERT INTO results(repo,run_id,test_id,status,seconds) VALUES(?,?,?,?,?)",
+                [(repo, run_id, t["id"], t["status"], float(t.get("seconds", 0)))
+                 for t in run["tests"]],
+            )
+            stored += len(run["tests"])
+    first = runs[0]
+    return (201 if stored else 200), {
+        "repo": first["repo"], "run_id": str(first["run_id"]),
+        "runs": len(runs), "duplicate": duplicates == len(runs),
+        "duplicates": duplicates, "stored": stored,
+        "report": f"/report/{first['repo']}"}
 
 
 def report_data(repo):
@@ -269,6 +339,36 @@ secrets. <a href="?format=json">JSON</a></p>
 </body></html>"""
 
 
+ROOT_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlakeLedger — the reliability ledger for agent-written code</title>
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:48px auto;
+padding:0 20px;color:#111;line-height:1.55}code,pre{background:#f4f4f4;
+border-radius:6px}pre{padding:14px;overflow-x:auto}.muted{color:#555}</style>
+</head><body>
+<h1>FlakeLedger</h1>
+<p>Flaky tests make your CI gate lie: red builds nobody believes, reruns
+that burn minutes. FlakeLedger ranks which tests are flaky, prices the
+reruns, and quarantines them before they block the next merge.</p>
+<p><strong>Install (free, open source, runs in your CI):</strong></p>
+<pre>- uses: gunraj20010/flakeledger@v1
+  if: always()</pre>
+<p>That is the whole install. It reads JUnit test results only — no source
+code, logs or secrets leave your repo. History builds itself across runs;
+flakes surface from run 2.</p>
+<p><strong>Hosted dashboard:</strong> opt in with
+<code>upload: "true"</code> and an API key to send the exact 9-field payload
+previewed in your job summary here, then read your ranked waste report at
+<code>/report/&lt;owner&gt;/&lt;repo&gt;</code>. Flat $19 / $49 / $99 per
+month by test results, never per committer.</p>
+<p><a href="https://gunraj20010.github.io/flakeledger/">Landing + pricing</a>
+· <a href="https://github.com/gunraj20010/flakeledger">GitHub</a>
+· <a href="/health">Health</a></p>
+<p class="muted">Built in public. Metrics, pricing and roadmap are public —
+if the numbers are bad, you will see that too.</p>
+</body></html>"""
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "FlakeLedger/0.1"
 
@@ -299,6 +399,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path in ("/", "/index.html"):
+            return self._send(200, ROOT_HTML, "text/html; charset=utf-8")
         if u.path == "/health":
             return self._send(200, json.dumps({"status": "ok", "service": "flakeledger"}))
         if u.path.startswith("/report/"):
@@ -330,8 +432,8 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
         except (ValueError, UnicodeDecodeError):
             return self._send(400, json.dumps({"error": "invalid JSON"}))
-        repo = payload.get("repo") if isinstance(payload, dict) else None
-        if not authorised(self.headers, repo if isinstance(repo, str) else None):
+        repos = payload_repos(payload)
+        if repos and not all(authorised(self.headers, r) for r in repos):
             return self._send(401, json.dumps(
                 {"error": "bad or missing API key for this repo "
                           "(X-FlakeLedger-Api-Key)"}))
