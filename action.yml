@@ -31,6 +31,9 @@ inputs:
   history-file:
     description: JSON history file for the verdict (analyse rows or payload records); default uses all junit files except the last
     default: ""
+  annotations:
+    description: "Emit ::warning:: annotations for quarantine candidates so flaky tests show in the PR Checks tab (set false to disable)"
+    default: "true"
   attribution:
     description: "One-line FlakeLedger footer on the report/PR comment (set false to remove)"
     default: "true"
@@ -69,6 +72,7 @@ runs:
         FL_HISTORY_FILE: ${{ inputs.history-file }}
         FL_FLAKE_THRESHOLD: ${{ inputs.flake-threshold }}
         FL_ATTRIBUTION: ${{ inputs.attribution }}
+        FL_ANNOTATIONS: ${{ inputs.annotations }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
@@ -84,8 +88,14 @@ runs:
         else
           args+=(--preview)
         fi
+        if [ "$FL_ANNOTATIONS" != "false" ]; then args+=(--annotations "$RUNNER_TEMP/flakeledger-annotations.txt"); fi
         python3 "${{ github.action_path }}/flakeledger.py" ${{ inputs.junit-glob }} \
           "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
+        # Print annotations to step stdout so the runner parses them into
+        # the Checks tab (stdout above is redirected to the job summary).
+        if [ "$FL_ANNOTATIONS" != "false" ] && [ -f "$RUNNER_TEMP/flakeledger-annotations.txt" ]; then
+          cat "$RUNNER_TEMP/flakeledger-annotations.txt" || true
+        fi
 
 branding:
   icon: "activity"

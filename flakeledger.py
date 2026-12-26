@@ -77,6 +77,33 @@ def write_github_outputs(rows, path):
             fh.write(f"{key}={value}\n")
     return outputs
 
+def _escape_workflow_data(text):
+    """Escape a workflow-command data value (GitHub docs: %, CR, LF)."""
+    return (str(text).replace("%", "%25")
+            .replace("\r", "%0D").replace("\n", "%0A"))
+
+def annotation_lines(rows, limit=10):
+    """::warning:: workflow commands for quarantine candidates, so flaky
+    tests surface in the PR Checks tab with zero extra config. Capped to
+    avoid annotation spam; rows arrive sorted by wasted minutes. Test ids
+    are escaped so a crafted name cannot inject workflow commands."""
+    candidates = [r for r in rows if r["flaky"]
+                  and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
+    lines = []
+    for r in candidates[:limit]:
+        msg = (f"Flaky test {r['test']}: failed {r['fails']}/{r['runs']} runs "
+               f"({r['fail_rate']:.0%} fail rate), est. "
+               f"{r['wasted_minutes_est']} CI minutes wasted on reruns. "
+               f"Quarantine candidate — see the FlakeLedger job summary.")
+        lines.append(f"::warning title=FlakeLedger flaky test::"
+                     f"{_escape_workflow_data(msg)}")
+    if len(candidates) > limit:
+        lines.append("::warning title=FlakeLedger flaky test::"
+                     f"{len(candidates) - limit} more quarantine candidates "
+                     "in the FlakeLedger job summary.")
+    return lines
+
+
 ATTRIBUTION = ("_By [FlakeLedger](https://github.com/gunraj20010/flakeledger) — "
                "price flaky tests in reruns and CI minutes. "
                "Free Action: `uses: gunraj20010/flakeledger@v1`_")
@@ -332,11 +359,17 @@ def main(argv=None):
                    help="JSON history for the verdict (analyse rows or payload records); default: all JUnit files except the last")
     p.add_argument("--no-attribution", action="store_true",
                    help="omit the one-line FlakeLedger footer from the report and PR comment")
+    p.add_argument("--annotations", metavar="FILE", default="",
+                   help="write ::warning:: workflow commands for quarantine candidates to FILE (the Action prints them so they land in the Checks tab)")
     p.add_argument("--flake-threshold", type=float, default=0.10,
                    help="flake probability at/above which a failure is 'likely-flake' (default 0.10)")
     a = p.parse_args(argv)
     rows = analyse(a.junit, a.minute_rate)
     write_github_outputs(rows, os.environ.get("GITHUB_OUTPUT", ""))
+    if a.annotations:
+        with open(a.annotations, "w") as fh:
+            for line in annotation_lines(rows):
+                fh.write(line + "\n")
     if a.quarantine:
         import datetime
         today = datetime.date.today()

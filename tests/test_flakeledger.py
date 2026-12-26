@@ -181,5 +181,54 @@ class TestGithubOutputs(unittest.TestCase):
             self.assertIn(f"steps.flakeledger.outputs.{key}", yml)
 
 
+class TestAnnotations(unittest.TestCase):
+    def _rows(self, n_candidates=1):
+        d = tempfile.mkdtemp()
+        cases = [(f"Suite", f"test_flaky_{i}", None, 60.0)
+                 for i in range(n_candidates)]
+        files = []
+        for run, status in enumerate(
+                ["pass", "fail", "pass", "fail", "pass", "fail"]):
+            files.append(write_run(
+                d, run, [(c, n, status, secs) for c, n, _, secs in cases]))
+        return flakeledger.analyse(files)
+
+    def test_annotation_for_quarantine_candidate(self):
+        lines = flakeledger.annotation_lines(self._rows())
+        self.assertEqual(len(lines), 1)
+        self.assertTrue(lines[0].startswith(
+            "::warning title=FlakeLedger flaky test::"))
+        self.assertIn("test_flaky_0", lines[0])
+        self.assertIn("3/6 runs", lines[0])
+
+    def test_annotations_capped_with_overflow_line(self):
+        lines = flakeledger.annotation_lines(self._rows(12), limit=10)
+        self.assertEqual(len(lines), 11)
+        self.assertIn("2 more quarantine candidates", lines[-1])
+
+    def test_no_annotations_when_clean(self):
+        d = tempfile.mkdtemp()
+        files = [write_run(d, i, [("Suite", "test_ok", "pass", 1.0)])
+                 for i in range(6)]
+        self.assertEqual(
+            flakeledger.annotation_lines(flakeledger.analyse(files)), [])
+
+    def test_annotation_escapes_workflow_command_injection(self):
+        rows = [{"test": "evil%0A::error::pwned\nnext", "flaky": True,
+                 "fail_rate": 0.5, "runs": 6, "fails": 3,
+                 "wasted_minutes_est": 1.0}]
+        line = flakeledger.annotation_lines(rows)[0]
+        self.assertNotIn("\n", line)
+        self.assertIn("%250A", line)   # literal % escaped first
+        self.assertIn("%0Anext", line)  # real newline escaped
+
+    def test_action_yml_wires_annotations(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
+        with open(path) as fh:
+            yml = fh.read()
+        self.assertIn("annotations:", yml)
+        self.assertIn("flakeledger-annotations.txt", yml)
+
+
 if __name__ == "__main__":
     unittest.main()

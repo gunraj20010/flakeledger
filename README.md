@@ -21,9 +21,11 @@ and quarantines them before they block the next merge.
   with:
     junit-glob: "test-results/*.xml"
 ```
-The Action writes a waste report to the job summary and a
-`flakeledger-quarantine.json` your workflow can read to skip known flakes
-without deleting them.
+The Action writes a waste report to the job summary, emits a
+`::warning::` annotation for each quarantine candidate so flaky tests
+show up in the PR Checks tab (disable with `annotations: "false"`), and
+writes a `flakeledger-quarantine.json` your workflow can read to skip
+known flakes without deleting them.
 
 ## Outputs: gate or notify on waste
 
