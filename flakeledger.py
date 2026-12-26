@@ -31,6 +31,11 @@ AUTODETECT_PATTERNS = (
     "junit*.xml", "**/junit*.xml", "**/TEST-*.xml",
     "target/surefire-reports/*.xml", "target/failsafe-reports/*.xml",
     "build/test-results/**/*.xml", "build/reports/**/*.xml",
+    # RSpec (spec/reports, tmp/rspec), PHPUnit/Playwright/Cypress results
+    # dirs, and generic CI artifact drops.
+    "spec/reports/**/*.xml", "tmp/rspec/**/*.xml", "results/**/*.xml",
+    "artifacts/**/*.xml", "cypress/results/**/*.xml",
+    "**/test-results/**/*.xml",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
 
@@ -78,8 +83,14 @@ def parseable_files(files):
     good, bad = [], []
     for f in files:
         try:
-            parse_run(f)
-            good.append(f)
+            # XML with no <testcase> (coverage/config reports sitting in
+            # reports/ or artifacts/) is not JUnit: treating it as a run
+            # would show a new installer an empty "0 tests" report instead
+            # of the how-to-point-at-results guidance.
+            if parse_run(f):
+                good.append(f)
+            else:
+                bad.append(f)
         except (ET.ParseError, OSError, ValueError):
             bad.append(f)
     return good, bad

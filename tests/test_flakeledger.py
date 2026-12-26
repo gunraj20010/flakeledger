@@ -280,6 +280,26 @@ class TestZeroConfig(unittest.TestCase):
             fh.write("not xml at all")
         self.assertEqual(flakeledger.main([good, bad]), 0)
 
+    def test_autodetect_finds_rspec_and_results_dirs(self):
+        for sub in (os.path.join("spec", "reports"), "results"):
+            path = os.path.join(self.dir, sub)
+            os.makedirs(path)
+            write_run(path, 0, [("S", "t", "pass", 1.0)])
+        self.assertEqual(len(flakeledger.autodetect_junit_files(self.dir)), 2)
+
+    def test_non_junit_xml_is_not_a_run(self):
+        # Coverage/config XML in reports/ must not become an empty
+        # "0 tests" report for a first installer.
+        sub = os.path.join(self.dir, "reports")
+        os.makedirs(sub)
+        with open(os.path.join(sub, "coverage.xml"), "w") as fh:
+            fh.write("<coverage><packages/></coverage>")
+        good, bad = flakeledger.parseable_files(
+            flakeledger.autodetect_junit_files(self.dir))
+        self.assertEqual(good, [])
+        self.assertEqual(len(bad), 1)
+        self.assertEqual(flakeledger.main([]), 0)
+
     def test_action_yml_junit_glob_optional(self):
         path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
         with open(path) as fh:
