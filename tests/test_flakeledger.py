@@ -430,3 +430,47 @@ class TestHistoryStore(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestRealWorldJUnit(unittest.TestCase):
+    """Shapes real pilots emit that must not silently lose flakes."""
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write_raw(self, name, xml):
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as fh:
+            fh.write(xml)
+        return path
+
+    def test_retry_fail_then_pass_in_one_file_is_flaky(self):
+        path = self.write_raw("retry.xml",
+            '<testsuite>'
+            '<testcase classname="S" name="t" time="60"><failure/></testcase>'
+            '<testcase classname="S" name="t" time="60"/>'
+            '</testsuite>')
+        rows = flakeledger.analyse([path])
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["flaky"])
+        self.assertEqual((rows[0]["runs"], rows[0]["fails"]), (2, 1))
+        self.assertEqual(len(flakeledger.build_payload([path])), 2)
+
+    def test_namespaced_junit_is_found(self):
+        path = self.write_raw("ns.xml",
+            '<testsuite xmlns="urn:junit">'
+            '<testcase classname="S" name="t" time="1"><failure/></testcase>'
+            '</testsuite>')
+        self.assertEqual(flakeledger.parse_run(path), {"S::t": ("fail", 1.0)})
+
+    def test_malformed_time_does_not_sink_run(self):
+        path = self.write_raw("bad.xml",
+            '<testsuite><testcase classname="S" name="t" time="n/a"/></testsuite>')
+        self.assertEqual(flakeledger.parse_run(path), {"S::t": ("pass", 0.0)})
+
+    def test_pipe_and_backtick_in_name_do_not_break_table(self):
+        rows = [{"test": "S::t|a`b", "runs": 10, "fails": 5, "passes": 5,
+                 "flaky": True, "transitions": 9, "fail_rate": 0.5,
+                 "avg_seconds": 60, "wasted_minutes_est": 5.0,
+                 "wasted_usd_est": 0.03}]
+        md = flakeledger.report_md(rows, 10)
+        self.assertIn("S::t\\|a'b", md)

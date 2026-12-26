@@ -6,21 +6,50 @@ import argparse, glob as globmod, hashlib, json, os, sys, urllib.error, urllib.r
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
-def parse_run(path):
-    """Return {test_id: (status, seconds)} for one JUnit XML file."""
-    out = {}
+def _local(tag):
+    """Tag name without any XML namespace ({ns}testcase -> testcase).
+    Some JUnit producers namespace the document; matching the raw tag
+    would silently find zero tests and report 'no results'."""
+    return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
+
+def parse_run_list(path):
+    """Return [(test_id, status, seconds), ...] in document order.
+
+    Duplicates are kept: the same test appearing twice in one file is
+    usually a retry (fail then pass) or a sharded/parameterised rerun —
+    exactly the flake signal this tool exists to price. Collapsing to
+    last-wins would erase it."""
+    out = []
     root = ET.parse(path).getroot()
-    for case in root.iter("testcase"):
+    for case in root.iter():
+        if _local(case.tag) != "testcase":
+            continue
         tid = f"{case.get('classname','')}::{case.get('name','')}"
-        secs = float(case.get("time") or 0)
-        if case.find("failure") is not None or case.find("error") is not None:
+        try:
+            secs = float(case.get("time") or 0)
+        except ValueError:  # malformed time must not sink the run
+            secs = 0.0
+        child_tags = {_local(c.tag) for c in case}
+        if child_tags & {"failure", "error"}:
             status = "fail"
-        elif case.find("skipped") is not None:
+        elif "skipped" in child_tags:
             status = "skip"
         else:
             status = "pass"
-        out[tid] = (status, secs)
+        out.append((tid, status, secs))
     return out
+
+def parse_run(path):
+    """Return {test_id: (status, seconds)} for one JUnit XML file
+    (last occurrence wins; see parse_run_list for all occurrences)."""
+    return {tid: (status, secs) for tid, status, secs in parse_run_list(path)}
+
+def _md_cell(text):
+    """Make a test id safe inside a markdown table cell / code span:
+    parameterised names routinely contain |, backticks and newlines,
+    which otherwise break the whole report table."""
+    return (str(text).replace("\\", "\\\\").replace("|", "\\|")
+            .replace("`", "'").replace("\r", " ").replace("\n", " "))
 
 # Common JUnit locations across pytest/Jest/Vitest/Playwright/Cypress/
 # (test-results, reports), Maven/Gradle (surefire, build/test-results) and
@@ -152,7 +181,7 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0,
             durations[r["test_id"]].append(
                 float(r.get("duration_seconds") or 0))
     for f in run_files:
-        for tid, (status, secs) in parse_run(f).items():
+        for tid, status, secs in parse_run_list(f):
             if status != "skip":
                 history[tid].append(status)
                 durations[tid].append(secs)
@@ -285,11 +314,11 @@ def report_md(rows, n_runs, attribution=True):
         "|---|---:|---:|---:|---:|---:|",
     ]
     for r in flaky[:25]:
-        lines.append(f"| `{r['test']}` | {r['runs']} | {r['fails']} | {r['fail_rate']:.0%} | {r['avg_seconds']} | {r['wasted_minutes_est']} |")
+        lines.append(f"| `{_md_cell(r['test'])}` | {r['runs']} | {r['fails']} | {r['fail_rate']:.0%} | {r['avg_seconds']} | {r['wasted_minutes_est']} |")
     if not flaky:
         lines.append("| _No flaky tests detected in these runs_ | | | | | |")
     lines += ["", "Quarantine candidates (flaky, fail rate >= 10%, >= 5 runs): "
-              + (", ".join(f"`{r['test']}`" for r in flaky if r["fail_rate"] >= 0.10 and r["runs"] >= 5) or "none")]
+              + (", ".join(f"`{_md_cell(r['test'])}`" for r in flaky if r["fail_rate"] >= 0.10 and r["runs"] >= 5) or "none")]
     if n_runs < 5:
         lines += ["", f"Building history: {n_runs} run(s) recorded so far. "
                   "A test can only be called flaky once it has both passed "
@@ -317,7 +346,8 @@ def build_payload(run_files, repo_id="", run_id="", commit_sha="",
     records = []
     for i, path in enumerate(run_files):
         rid = run_id if len(run_files) == 1 else f"{run_id}-{i}" if run_id else os.path.splitext(os.path.basename(path))[0]
-        for tid, (status, secs) in sorted(parse_run(path).items()):
+        # Document order, not sorted: retry sequence matters.
+        for tid, status, secs in parse_run_list(path):
             records.append({
                 "schema_version": 1,
                 "repo_id": repo_id,
@@ -371,7 +401,7 @@ def load_history(path):
 def history_from_runs(run_files):
     hist = {}
     for f in run_files:
-        for tid, (status, _secs) in parse_run(f).items():
+        for tid, status, _secs in parse_run_list(f):
             if status == "skip":
                 continue
             h = hist.setdefault(tid, {"runs": 0, "fails": 0, "passes": 0})
@@ -434,7 +464,7 @@ def pr_comment_md(overall, rows, threshold=0.10, attribution=True):
         for r in rows:
             prob = "—" if r["flake_probability"] is None else f"{r['flake_probability']:.0%}"
             hist = f"{r['history_fails']}/{r['history_runs']} fails" if r["history_runs"] else "none"
-            lines.append(f"| `{r['test']}` | {r['verdict']} | {prob} | {hist} | {r['why']} |")
+            lines.append(f"| `{_md_cell(r['test'])}` | {r['verdict']} | {prob} | {hist} | {r['why']} |")
         lines.append("")
     lines.append(f"_Threshold: flake probability ≥ {threshold:.0%} over ≥{MIN_HISTORY_RUNS} history runs. "
                  "Deterministic statistics over test results only; no source code or logs. "
@@ -489,6 +519,7 @@ def run_pr_comment(run_files, history_file="", threshold=0.10, repo="",
     """Current run = last JUnit file. History = history_file if given,
     else prior-run records from the history store, else earlier files.
     Returns (overall, action, url)."""
+    # Final status per test: a retry that passed is not a failure.
     current = parse_run(run_files[-1])
     failing = sorted(t for t, (s, _x) in current.items() if s == "fail")
     if history_file:
