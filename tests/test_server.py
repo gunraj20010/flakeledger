@@ -89,12 +89,13 @@ class TestHardening(unittest.TestCase):
 
     def setUp(self):
         self.saved = (server.API_KEY, server.INGEST_TOKEN,
-                      server.RATE_LIMIT, server.RATE_WINDOW_SECS)
+                      server.RATE_LIMIT, server.RATE_WINDOW_SECS,
+                      dict(server.REPO_KEYS))
         server.reset_rate_limits()
 
     def tearDown(self):
         (server.API_KEY, server.INGEST_TOKEN,
-         server.RATE_LIMIT, server.RATE_WINDOW_SECS) = self.saved
+         server.RATE_LIMIT, server.RATE_WINDOW_SECS, server.REPO_KEYS) = self.saved
         server.reset_rate_limits()
 
     def test_api_key_required_when_configured(self):
@@ -136,6 +137,47 @@ class TestHardening(unittest.TestCase):
         self.assertTrue(limited); self.assertGreaterEqual(retry, 1)
         self.assertFalse(server.rate_limited("5.6.7.8", now=1002.0)[0])  # per-IP
         self.assertFalse(server.rate_limited("1.2.3.4", now=1061.0)[0])  # window slid
+
+    def test_per_repo_api_keys(self):
+        server.REPO_KEYS = server.parse_repo_keys(
+            "synthetic/demo:demo-key, other/repo:other-key, junk")
+        self.assertEqual(set(server.REPO_KEYS), {"synthetic/demo", "other/repo"})
+        demo = {"X-FlakeLedger-Api-Key": "demo-key"}
+        other = {"X-FlakeLedger-Api-Key": "other-key"}
+        # own key works for ingest + report
+        self.assertEqual(req("POST", "/ingest", synthetic_run(600, False),
+                             headers=demo)[0], 201)
+        self.assertEqual(req("GET", "/report/synthetic/demo?format=json",
+                             headers=demo)[0], 200)
+        # another repo's key never authorises this repo
+        self.assertEqual(req("GET", "/report/synthetic/demo",
+                             headers=other)[0], 401)
+        self.assertEqual(req("POST", "/ingest", synthetic_run(601, False),
+                             headers=other)[0], 401)
+        self.assertEqual(req("GET", "/report/synthetic/demo")[0], 401)
+        # global admin key still works everywhere
+        server.API_KEY = "admin-key"
+        admin = {"X-FlakeLedger-Api-Key": "admin-key"}
+        self.assertEqual(req("GET", "/report/synthetic/demo?format=json",
+                             headers=admin)[0], 200)
+
+    def test_report_polish_quarantine_expiry(self):
+        for i in range(1, 11):  # synthetic, own repo: order-independent
+            run = synthetic_run(700 + i, flaky_fails=i <= 4)
+            run["repo"] = "synthetic/polish"
+            self.assertIn(req("POST", "/ingest", run)[0], (200, 201))
+        code, body = req("GET", "/report/synthetic/polish?format=json")
+        d = json.loads(body)
+        self.assertEqual(d["quarantine_days"], 14)
+        q = [x for x in d["quarantine_tests"]
+             if x["test"] == "auth.Login::test_refresh"]
+        self.assertEqual(len(q), 1)
+        self.assertRegex(q[0]["expires_on"], r"^\d{4}-\d{2}-\d{2}$")
+        code, body = req("GET", "/report/synthetic/polish")
+        self.assertIn("ranked by wasted minutes", body)
+        self.assertIn("Quarantine candidates", body)
+        self.assertIn("Estimated rerun waste", body)
+        self.assertIn(q[0]["expires_on"], body)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

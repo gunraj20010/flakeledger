@@ -109,9 +109,28 @@ be analyse rows (`[{"test","runs","fails","passes"}]`) or payload records
 (`[{"test_id","status"}]`). If the token or PR number is missing, the
 comment is skipped with a warning — it never fails your build.
 
+## Hosted dashboard (Railway-ready)
+
+`server.py` is the hosted ingest + dashboard MVP: `POST /ingest` stores one
+run's test results (strict schema — source code/logs/secrets are rejected),
+`GET /report/<owner>/<name>` renders the ranked waste report (flaky tests by
+wasted minutes, waste total, quarantine candidates with expiry; `?format=json`
+for JSON), `GET /health` is public. Stdlib Python + SQLite, no dependencies.
+
+Deploy: see **[DEPLOY.md](DEPLOY.md)** — Railway Free is the recommended
+$0 host (no card, persistent volume); `Dockerfile`, `railway.json`, `fly.toml`
+and `render.yaml` are included. Set `FLAKELEDGER_DB=/data/flakeledger.db`,
+`HOST=0.0.0.0`, a volume at `/data`, and an API key (below).
+
 ## Hosted server hardening
 
 `server.py` (ingest + report) supports, via environment:
+
+- `FLAKELEDGER_REPO_KEYS` — per-repo API keys,
+  `owner/name:key,owner2/name2:key2`. A repo key only authorises ingest and
+  reports for its own repo; use one key per customer repo.
+- `FLAKELEDGER_QUARANTINE_DAYS` (default 14) — quarantine expiry shown on
+  the report; entries must be fixed or renewed with an owner by then.
 
 - `FLAKELEDGER_API_KEY` — when set, `/ingest` and `/report/...` require
   `X-FlakeLedger-Api-Key: <key>` (or `Authorization: Bearer <key>`);

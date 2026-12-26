@@ -15,6 +15,7 @@ or logs cannot be smuggled in by accident):
   {"repo":"owner/name","run_id":"123","commit":"abc","branch":"main",
    "tests":[{"id":"pkg.Class::test_x","status":"pass|fail|skip","seconds":1.2}]}
 """
+import datetime
 import hmac
 import html
 import json
@@ -39,6 +40,25 @@ TEST_FIELDS = {"id", "status", "seconds"}
 DB_PATH = os.environ.get("FLAKELEDGER_DB", os.path.join(os.path.dirname(__file__), "flakeledger.db"))
 INGEST_TOKEN = os.environ.get("FLAKELEDGER_INGEST_TOKEN", "")
 API_KEY = os.environ.get("FLAKELEDGER_API_KEY", "")
+QUARANTINE_DAYS = int(os.environ.get("FLAKELEDGER_QUARANTINE_DAYS", "14"))
+
+
+def parse_repo_keys(raw):
+    """FLAKELEDGER_REPO_KEYS="owner/name:key,owner2/name2:key2" -> dict.
+    Per-repo keys: a key only authorises its own repo. The global
+    FLAKELEDGER_API_KEY (if set) remains an admin key for every repo."""
+    out = {}
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        repo, sep, key = part.partition(":")
+        if sep and REPO_RE.match(repo.strip()) and key.strip():
+            out[repo.strip()] = key.strip()
+    return out
+
+
+REPO_KEYS = parse_repo_keys(os.environ.get("FLAKELEDGER_REPO_KEYS", ""))
 RATE_LIMIT = int(os.environ.get("FLAKELEDGER_RATE_LIMIT", "120"))  # req/window/IP
 RATE_WINDOW_SECS = float(os.environ.get("FLAKELEDGER_RATE_WINDOW_SECS", "60"))
 _lock = threading.Lock()
@@ -64,19 +84,29 @@ def reset_rate_limits():
         _rate_hits.clear()
 
 
-def authorised(headers):
-    """True if no key configured, or the request carries the API key
-    (X-FlakeLedger-Api-Key or Authorization: Bearer) or the legacy
-    ingest token. Constant-time comparison."""
-    if not API_KEY and not INGEST_TOKEN:
-        return True
+def _presented_keys(headers):
     candidates = [headers.get("X-FlakeLedger-Api-Key") or "",
                   headers.get("X-FlakeLedger-Token") or ""]
     auth = headers.get("Authorization") or ""
     if auth.lower().startswith("bearer "):
         candidates.append(auth[7:].strip())
-    return any(c and hmac.compare_digest(c, secret)
-               for c in candidates for secret in (API_KEY, INGEST_TOKEN) if secret)
+    return [c for c in candidates if c]
+
+
+def authorised(headers, repo=None):
+    """True if no key configured, or the request carries a valid key:
+    the per-repo key for `repo` (FLAKELEDGER_REPO_KEYS), the global admin
+    FLAKELEDGER_API_KEY, or the legacy ingest token. A per-repo key never
+    authorises a different repo. Constant-time comparison."""
+    if not API_KEY and not INGEST_TOKEN and not REPO_KEYS:
+        return True
+    secrets = [s for s in (API_KEY, INGEST_TOKEN) if s]
+    if repo and repo in REPO_KEYS:
+        secrets.append(REPO_KEYS[repo])
+    elif REPO_KEYS and not secrets:
+        return False  # repo keys configured but none for this repo, no admin key
+    return any(hmac.compare_digest(c, secret)
+               for c in _presented_keys(headers) for secret in secrets)
 
 
 def db():
@@ -178,7 +208,15 @@ def report_data(repo):
         })
     out.sort(key=lambda r: (-r["flaky"], -r["wasted_minutes_est"], -r["fails"]))
     flaky = [r for r in out if r["flaky"]]
+    expires = (datetime.date.today()
+               + datetime.timedelta(days=QUARANTINE_DAYS)).isoformat()
+    quarantine = [{"test": r["test"], "owner": "", "expires_on": expires,
+                   "fail_rate": r["fail_rate"], "runs": r["runs"],
+                   "wasted_minutes_est": r["wasted_minutes_est"]}
+                  for r in out if r["quarantine"]]
     return {
+        "quarantine_tests": quarantine,
+        "quarantine_days": QUARANTINE_DAYS,
         "repo": repo, "runs_analysed": n_runs, "tests_seen": len(out),
         "flaky_tests": len(flaky),
         "wasted_minutes_est": round(sum(r["wasted_minutes_est"] for r in flaky), 2),
@@ -190,23 +228,44 @@ def report_data(repo):
 
 def report_html(d):
     esc = html.escape
+    flaky = [r for r in d["tests"] if r["flaky"]]
     rows = "".join(
-        f"<tr><td><code>{esc(r['test'])}</code></td><td>{r['runs']}</td><td>{r['fails']}</td>"
-        f"<td>{r['fail_rate']:.0%}</td><td>{r['avg_seconds']}</td><td>{r['wasted_minutes_est']}</td>"
+        f"<tr><td>{i}</td><td><code>{esc(r['test'])}</code></td><td>{r['runs']}</td>"
+        f"<td>{r['fails']}</td><td>{r['fail_rate']:.0%}</td><td>{r['avg_seconds']}</td>"
+        f"<td><strong>{r['wasted_minutes_est']}</strong></td><td>${r['wasted_usd_est']}</td>"
         f"<td>{'quarantine' if r['quarantine'] else ''}</td></tr>"
-        for r in d["tests"] if r["flaky"]
-    ) or '<tr><td colspan="7">No flaky tests detected yet.</td></tr>'
+        for i, r in enumerate(flaky, 1)
+    ) or '<tr><td colspan="9">No flaky tests detected yet. Ingest more runs.</td></tr>'
+    q = d.get("quarantine_tests", [])
+    q_rows = "".join(
+        f"<tr><td><code>{esc(x['test'])}</code></td><td>{esc(x['owner']) or 'unassigned'}</td>"
+        f"<td>{x['expires_on']}</td><td>{x['fail_rate']:.0%}</td>"
+        f"<td>{x['wasted_minutes_est']} min</td></tr>" for x in q
+    ) or '<tr><td colspan="5">No quarantine candidates (needs flaky, \u22655 runs, \u226510% fail rate).</td></tr>'
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>FlakeLedger report — {esc(d['repo'])}</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:860px;margin:40px auto;padding:0 20px}}
-table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}</style>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlakeLedger report \u2014 {esc(d['repo'])}</title>
+<style>body{{font-family:system-ui,sans-serif;max-width:900px;margin:40px auto;padding:0 20px;color:#111}}
+table{{border-collapse:collapse;width:100%;margin:12px 0 28px}}td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}
+code{{font-size:.9em;word-break:break-all}}.total{{background:#fff7e6;border:1px solid #f0d9a0;
+border-radius:8px;padding:14px 18px;font-size:1.05em}}.muted{{color:#555}}</style>
 </head><body><h1>CI waste report: {esc(d['repo'])}</h1>
-<p>Runs analysed: {d['runs_analysed']} · Tests seen: {d['tests_seen']} · Flaky: {d['flaky_tests']}<br>
-Estimated rerun waste: <strong>{d['wasted_minutes_est']} minutes (${d['wasted_usd_est']})</strong>.
-{esc(d['estimate_note'])}</p>
-<table><tr><th>Test</th><th>Runs</th><th>Fails</th><th>Fail rate</th><th>Avg s</th><th>Wasted min (est)</th><th></th></tr>
+<p class="total">Estimated rerun waste: <strong>{d['wasted_minutes_est']} minutes
+(${d['wasted_usd_est']})</strong> across {d['flaky_tests']} flaky test(s),
+{d['runs_analysed']} runs analysed, {d['tests_seen']} tests seen.<br>
+<span class="muted">{esc(d['estimate_note'])}</span></p>
+<h2>Flaky tests, ranked by wasted minutes</h2>
+<table><tr><th>#</th><th>Test</th><th>Runs</th><th>Fails</th><th>Fail rate</th>
+<th>Avg s</th><th>Wasted min (est)</th><th>Wasted $ (est)</th><th></th></tr>
 {rows}</table>
-<p>FlakeLedger reads test results only — no source code, logs or secrets.</p>
+<h2>Quarantine candidates</h2>
+<p class="muted">Quarantine is debt with a deadline: each entry expires
+{d.get('quarantine_days', 14)} days from this report unless fixed or renewed
+with an owner.</p>
+<table><tr><th>Test</th><th>Owner</th><th>Expires</th><th>Fail rate</th><th>Waste</th></tr>
+{q_rows}</table>
+<p class="muted">FlakeLedger reads test results only \u2014 no source code, logs or
+secrets. <a href="?format=json">JSON</a></p>
 </body></html>"""
 
 
@@ -224,16 +283,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _guard(self):
-        """Rate limit + API-key auth for data endpoints. True if allowed."""
+    def _guard(self, repo=None):
+        """Rate limit + API-key auth (per-repo when repo known). True if allowed."""
         limited, retry = rate_limited(self.client_address[0])
         if limited:
             self._send(429, json.dumps({"error": "rate limit exceeded"}),
                        extra_headers={"Retry-After": retry})
             return False
-        if not authorised(self.headers):
+        if repo is not None and not authorised(self.headers, repo):
             self._send(401, json.dumps(
-                {"error": "bad or missing API key (X-FlakeLedger-Api-Key)"}))
+                {"error": "bad or missing API key for this repo "
+                          "(X-FlakeLedger-Api-Key)"}))
             return False
         return True
 
@@ -242,11 +302,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/health":
             return self._send(200, json.dumps({"status": "ok", "service": "flakeledger"}))
         if u.path.startswith("/report/"):
-            if not self._guard():
-                return
             repo = unquote(u.path[len("/report/"):]).strip("/")
             if not REPO_RE.match(repo):
                 return self._send(400, json.dumps({"error": "repo must look like owner/name"}))
+            if not self._guard(repo):
+                return
             d = report_data(repo)
             if parse_qs(u.query).get("format") == ["json"]:
                 return self._send(200, json.dumps(d))
@@ -270,6 +330,11 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
         except (ValueError, UnicodeDecodeError):
             return self._send(400, json.dumps({"error": "invalid JSON"}))
+        repo = payload.get("repo") if isinstance(payload, dict) else None
+        if not authorised(self.headers, repo if isinstance(repo, str) else None):
+            return self._send(401, json.dumps(
+                {"error": "bad or missing API key for this repo "
+                          "(X-FlakeLedger-Api-Key)"}))
         code, out = ingest(payload)
         return self._send(code, json.dumps(out))
 
