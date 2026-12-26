@@ -14,8 +14,7 @@ reruns burning minutes, merges blocked by noise.</p>
 <p><strong>FlakeLedger</strong> ranks the exact tests costing you reruns and
 minutes, and quarantines them before they block the next merge.</p>
 <pre>- uses: gunraj20010/flakeledger@v1
-  with:
-    junit-glob: "test-results/*.xml"</pre>
+  if: always()</pre>
 <ul>
 <li>Open-source Action, runs inside your CI</li>
 <li>Test results only — no source code, logs or secrets leave your repo</li>

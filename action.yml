@@ -2,8 +2,12 @@ name: FlakeLedger
 description: Rank flaky tests and wasted GitHub Actions minutes from JUnit results. No source code or logs leave your repo.
 inputs:
   junit-glob:
-    description: Glob of JUnit XML files, one per run, oldest first
-    required: true
+    description: "Glob of JUnit XML files, one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, junit*.xml, Maven/Gradle dirs)"
+    required: false
+    default: ""
+  strict:
+    description: "Fail the step when no usable JUnit results are found (default false: warn in the job summary, never break the build)"
+    default: "false"
   minute-rate:
     description: USD per CI minute for the waste estimate
     default: "0.006"
@@ -73,6 +77,8 @@ runs:
         FL_FLAKE_THRESHOLD: ${{ inputs.flake-threshold }}
         FL_ATTRIBUTION: ${{ inputs.attribution }}
         FL_ANNOTATIONS: ${{ inputs.annotations }}
+        FL_JUNIT_GLOB: ${{ inputs.junit-glob }}
+        FL_STRICT: ${{ inputs.strict }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         args=(--minute-rate "$FL_MINUTE_RATE" --quarantine flakeledger-quarantine.json)
@@ -89,8 +95,16 @@ runs:
           args+=(--preview)
         fi
         if [ "$FL_ANNOTATIONS" != "false" ]; then args+=(--annotations "$RUNNER_TEMP/flakeledger-annotations.txt"); fi
-        python3 "${{ github.action_path }}/flakeledger.py" ${{ inputs.junit-glob }} \
-          "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$FL_STRICT" = "true" ]; then args+=(--strict); fi
+        # Quoted on purpose: flakeledger.py expands the glob itself, so a
+        # pattern with no matches warns instead of crashing the build.
+        if [ -n "$FL_JUNIT_GLOB" ]; then
+          python3 "${{ github.action_path }}/flakeledger.py" "$FL_JUNIT_GLOB" \
+            "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
+        else
+          python3 "${{ github.action_path }}/flakeledger.py" \
+            "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
+        fi
         # Print annotations to step stdout so the runner parses them into
         # the Checks tab (stdout above is redirected to the job summary).
         if [ "$FL_ANNOTATIONS" != "false" ] && [ -f "$RUNNER_TEMP/flakeledger-annotations.txt" ]; then

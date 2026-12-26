@@ -230,5 +230,63 @@ class TestAnnotations(unittest.TestCase):
         self.assertIn("flakeledger-annotations.txt", yml)
 
 
+class TestZeroConfig(unittest.TestCase):
+    """First install must never break a customer's build."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.cwd = os.getcwd()
+        os.chdir(self.dir)
+
+    def tearDown(self):
+        os.chdir(self.cwd)
+
+    def test_glob_pattern_expanded_internally(self):
+        write_run(self.dir, 0, [("S", "t", "pass", 1.0)])
+        write_run(self.dir, 1, [("S", "t", "fail", 1.0)])
+        files, unmatched = flakeledger.resolve_junit_files(
+            [os.path.join(self.dir, "run-*.xml")])
+        self.assertEqual(len(files), 2)
+        self.assertEqual(unmatched, [])
+
+    def test_unmatched_glob_warns_and_exits_zero(self):
+        self.assertEqual(flakeledger.main(["nope/*.xml"]), 0)
+
+    def test_unmatched_glob_strict_exits_two(self):
+        self.assertEqual(flakeledger.main(["--strict", "nope/*.xml"]), 2)
+
+    def test_autodetect_finds_test_results(self):
+        sub = os.path.join(self.dir, "test-results")
+        os.makedirs(sub)
+        write_run(sub, 0, [("S", "t", "pass", 1.0)])
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(flakeledger.main([]), 0)
+
+    def test_autodetect_skips_node_modules(self):
+        sub = os.path.join(self.dir, "node_modules", "pkg")
+        os.makedirs(sub)
+        write_run(sub, 0, [("S", "t", "pass", 1.0)])
+        # write_run names it run-00.xml; rename to a junit name to prove
+        # the skip is by directory, not by filename.
+        os.rename(os.path.join(sub, "run-00.xml"),
+                  os.path.join(sub, "junit.xml"))
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir), [])
+
+    def test_corrupt_xml_skipped_not_fatal(self):
+        good = write_run(self.dir, 0, [("S", "t", "pass", 1.0)])
+        bad = os.path.join(self.dir, "run-99.xml")
+        with open(bad, "w") as fh:
+            fh.write("not xml at all")
+        self.assertEqual(flakeledger.main([good, bad]), 0)
+
+    def test_action_yml_junit_glob_optional(self):
+        path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
+        with open(path) as fh:
+            yml = fh.read()
+        self.assertIn("required: false", yml)
+        self.assertIn('"$FL_JUNIT_GLOB"', yml)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,9 +18,14 @@ and quarantines them before they block the next merge.
 ## Quick start
 ```yaml
 - uses: gunraj20010/flakeledger@v1
-  with:
-    junit-glob: "test-results/*.xml"
+  if: always()
 ```
+That is the whole install. FlakeLedger auto-detects JUnit XML in the usual
+places (`test-results/`, `reports/`, `junit*.xml`, Maven/Gradle report
+dirs). If your runner writes elsewhere, add
+`junit-glob: "path/to/*.xml"`. If no results are found it warns in the job
+summary and exits 0 — it never breaks your build over its own setup
+(`strict: "true"` opts into failing instead).
 The Action writes a waste report to the job summary, emits a
 `::warning::` annotation for each quarantine candidate so flaky tests
 show up in the PR Checks tab (disable with `annotations: "false"`), and

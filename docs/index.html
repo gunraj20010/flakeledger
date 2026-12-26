@@ -35,10 +35,8 @@ whether a red build is real or just a known flake.</p>
 <pre id="install">- uses: actions/checkout@v4
 # ... run your tests, emitting JUnit XML ...
 - uses: gunraj20010/flakeledger@v1
-  if: always()
-  with:
-    junit-glob: "test-results/*.xml"</pre>
-<p>That is the whole setup. FlakeLedger reads the JUnit results your test
+  if: always()</pre>
+<p>That is the whole setup — it auto-detects JUnit XML in the usual places (test-results/, reports/, junit*.xml, Maven/Gradle dirs), and if it finds none it warns in the job summary instead of failing your build. FlakeLedger reads the JUnit results your test
 runner already emits, writes a waste report to the job summary, and produces
 <code>flakeledger-quarantine.json</code>. Works with pytest, Jest, Vitest,
 Playwright, Cypress, Go (gotestsum) and anything else that emits JUnit XML.</p>

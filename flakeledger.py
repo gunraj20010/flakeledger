@@ -2,7 +2,7 @@
 """FlakeLedger: rank flaky tests and wasted CI minutes from JUnit XML runs.
 Runs inside customer CI. No source code, logs or secrets are read or sent.
 Deterministic statistics only; no AI."""
-import argparse, hashlib, json, os, sys, urllib.error, urllib.request
+import argparse, glob as globmod, hashlib, json, os, sys, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
@@ -21,6 +21,94 @@ def parse_run(path):
             status = "pass"
         out[tid] = (status, secs)
     return out
+
+# Common JUnit locations across pytest/Jest/Vitest/Playwright/Cypress/
+# (test-results, reports), Maven/Gradle (surefire, build/test-results) and
+# Go gotestsum / generic junit.xml. Used only when no files are given, so
+# the zero-config install is a single `uses:` line.
+AUTODETECT_PATTERNS = (
+    "test-results/**/*.xml", "test-reports/**/*.xml", "reports/**/*.xml",
+    "junit*.xml", "**/junit*.xml", "**/TEST-*.xml",
+    "target/surefire-reports/*.xml", "target/failsafe-reports/*.xml",
+    "build/test-results/**/*.xml", "build/reports/**/*.xml",
+)
+_SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
+
+def _usable(path):
+    return os.path.isfile(path) and not (_SKIP_DIRS & set(path.split(os.sep)))
+
+def autodetect_junit_files(root=".", limit=200):
+    """Find JUnit XML in common locations, oldest first (by mtime).
+    Bounded: at most `limit` newest files; vendored/.git trees skipped."""
+    found = set()
+    for pattern in AUTODETECT_PATTERNS:
+        for path in globmod.glob(os.path.join(root, pattern), recursive=True):
+            if _usable(path):
+                found.add(path)
+    ordered = sorted(found, key=lambda p: (os.path.getmtime(p), p))
+    return ordered[-limit:]
+
+def resolve_junit_files(args):
+    """Expand file paths and glob patterns. Returns (files, unmatched).
+    Patterns are expanded here, not by the shell, so a quoted glob in a
+    workflow (or a glob with no matches) can never crash the customer's
+    build with a literal '*.xml' filename."""
+    files, unmatched = [], []
+    for arg in args:
+        if any(ch in arg for ch in "*?["):
+            matches = sorted(p for p in globmod.glob(arg, recursive=True)
+                             if _usable(p))
+            if matches:
+                files.extend(matches)
+            else:
+                unmatched.append(arg)
+        elif os.path.isfile(arg):
+            files.append(arg)
+        else:
+            unmatched.append(arg)
+    seen, deduped = set(), []
+    for f in files:
+        if f not in seen:
+            seen.add(f)
+            deduped.append(f)
+    return deduped, unmatched
+
+def parseable_files(files):
+    """Split into (good, bad) so one corrupt XML file cannot sink the run."""
+    good, bad = [], []
+    for f in files:
+        try:
+            parse_run(f)
+            good.append(f)
+        except (ET.ParseError, OSError, ValueError):
+            bad.append(f)
+    return good, bad
+
+def no_results_report(unmatched, bad, attribution=True):
+    lines = [
+        "# FlakeLedger CI waste report", "",
+        "No JUnit test results found, so there is nothing to analyse yet. "
+        "Your build is **not** failed by this.",
+        "",
+        "FlakeLedger looked in the usual places (`test-results/`, "
+        "`reports/`, `junit*.xml`, Maven/Gradle report dirs). "
+        "If your runner writes JUnit XML elsewhere, point at it:",
+        "", "```yaml", "- uses: gunraj20010/flakeledger@v1", "  with:",
+        '    junit-glob: "path/to/*.xml"', "```", "",
+        "Most runners need a JUnit reporter enabled first (pytest: "
+        "`--junitxml=...`, Jest/Vitest: `jest-junit` / junit reporter, "
+        "Playwright: `reporter: [['junit', ...]]`). Guides: "
+        "https://gunraj20010.github.io/flakeledger/",
+    ]
+    if unmatched:
+        lines += ["", "Patterns that matched nothing: "
+                  + ", ".join(f"`{u}`" for u in unmatched)]
+    if bad:
+        lines += ["", "Files skipped as unreadable XML: "
+                  + ", ".join(f"`{b}`" for b in bad)]
+    if attribution:
+        lines += ["", ATTRIBUTION]
+    return "\n".join(lines) + "\n"
 
 def analyse(run_files, minute_rate=0.006, rerun_factor=1.0):
     history = defaultdict(list)   # tid -> [status,...]
@@ -328,7 +416,9 @@ def run_pr_comment(run_files, history_file="", threshold=0.10, repo="",
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("junit", nargs="+", help="JUnit XML files, oldest first, one per CI run")
+    p.add_argument("junit", nargs="*", help="JUnit XML files or glob patterns, oldest first, one per CI run; omit to auto-detect common locations")
+    p.add_argument("--strict", action="store_true",
+                   help="exit 2 when no usable JUnit results are found (default: warn in the report and exit 0, never break the build)")
     p.add_argument("--minute-rate", type=float, default=0.006, help="USD per CI minute (default GitHub Linux approx)")
     p.add_argument("--json", action="store_true", help="emit JSON instead of markdown")
     p.add_argument("--quarantine", metavar="FILE", help="write quarantine candidate list as JSON")
@@ -364,7 +454,34 @@ def main(argv=None):
     p.add_argument("--flake-threshold", type=float, default=0.10,
                    help="flake probability at/above which a failure is 'likely-flake' (default 0.10)")
     a = p.parse_args(argv)
-    rows = analyse(a.junit, a.minute_rate)
+    if a.junit:
+        files, unmatched = resolve_junit_files(a.junit)
+    else:
+        files, unmatched = autodetect_junit_files(), []
+    files, bad = parseable_files(files)
+    if bad and not a.strict:
+        print(f"FlakeLedger: skipped {len(bad)} unreadable XML file(s): "
+              + ", ".join(bad), file=sys.stderr)
+    if not files:
+        # Never break a customer's build over missing/misconfigured
+        # results: explain in the job summary, emit zero outputs, exit 0
+        # (unless --strict). This is the first-install experience.
+        write_github_outputs([], os.environ.get("GITHUB_OUTPUT", ""))
+        if a.annotations:
+            with open(a.annotations, "w") as fh:
+                fh.write("::warning title=FlakeLedger::No JUnit test "
+                         "results found; see the job summary for how to "
+                         "point FlakeLedger at them.\n")
+        if a.quarantine:
+            with open(a.quarantine, "w") as fh:
+                json.dump({"quarantine": []}, fh, indent=2)
+        if a.payload_file:
+            with open(a.payload_file, "w") as fh:
+                json.dump([], fh, indent=2)
+        print("[]" if a.json else no_results_report(
+            unmatched, bad, attribution=not a.no_attribution))
+        return 2 if a.strict else 0
+    rows = analyse(files, a.minute_rate)
     write_github_outputs(rows, os.environ.get("GITHUB_OUTPUT", ""))
     if a.annotations:
         with open(a.annotations, "w") as fh:
@@ -380,9 +497,9 @@ def main(argv=None):
              for r in rows if r["flaky"] and r["fail_rate"] >= 0.10 and r["runs"] >= 5]
         with open(a.quarantine, "w") as fh:
             json.dump({"quarantine": q}, fh, indent=2)
-    print(json.dumps(rows, indent=2) if a.json else report_md(rows, len(a.junit), attribution=not a.no_attribution))
+    print(json.dumps(rows, indent=2) if a.json else report_md(rows, len(files), attribution=not a.no_attribution))
     # Payload preview / upload. Default and --preview: dry-run, send nothing.
-    records = build_payload(a.junit, repo_id=a.repo_id, run_id=a.run_id,
+    records = build_payload(files, repo_id=a.repo_id, run_id=a.run_id,
                             commit_sha=a.commit_sha, branch=a.branch,
                             timestamp=a.timestamp, hash_names=a.hash_names,
                             hash_salt=a.hash_salt)
@@ -413,7 +530,7 @@ def main(argv=None):
         else:
             try:
                 overall, action, url = run_pr_comment(
-                    a.junit, history_file=a.history_file,
+                    files, history_file=a.history_file,
                     threshold=a.flake_threshold, repo=a.repo_id,
                     pr_number=pr, token=token,
                     api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
