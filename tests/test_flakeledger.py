@@ -146,12 +146,30 @@ class TestPayloadPreview(unittest.TestCase):
         rows = json.loads(out.getvalue())
         self.assertTrue(rows)
 
-    def test_upload_requires_url_and_opt_in(self):
+    def test_upload_without_url_warns_never_breaks_build(self):
         import contextlib, io
+        err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), \
-             contextlib.redirect_stderr(io.StringIO()):
+             contextlib.redirect_stderr(err):
             self.assertEqual(flakeledger.main(
-                [self.file, "--upload", "--payload-file", ""]), 2)
+                [self.file, "--upload", "--payload-file", ""]), 0)
+        self.assertIn("nothing sent", err.getvalue())
+
+    def test_mistyped_numeric_inputs_never_break_build_or_json(self):
+        import contextlib, io, json
+        for rate in ("nan", "inf", "-1"):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), \
+                 contextlib.redirect_stderr(err):
+                rc = flakeledger.main([self.file, "--json",
+                                       "--minute-rate", rate,
+                                       "--flake-threshold", "nan",
+                                       "--quarantine-days", "-3",
+                                       "--payload-file", ""])
+            self.assertEqual(rc, 0)
+            rows = json.loads(out.getvalue())  # strict JSON, no NaN
+            self.assertTrue(all(r["wasted_usd_est"] >= 0 for r in rows))
+            self.assertIn("minute-rate", err.getvalue())
 
     def test_upload_only_when_opted_in(self):
         sent = {}

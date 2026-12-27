@@ -2,7 +2,7 @@
 """FlakeLedger: rank flaky tests and wasted CI minutes from JUnit XML runs.
 Runs inside customer CI. No source code, logs or secrets are read or sent.
 Deterministic statistics only; no AI."""
-import argparse, glob as globmod, hashlib, json, os, sys, urllib.error, urllib.request
+import argparse, glob as globmod, hashlib, json, math, os, sys, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
@@ -666,6 +666,27 @@ def main(argv=None):
     p.add_argument("--flake-threshold", type=float, default=0.10,
                    help="flake probability at/above which a failure is 'likely-flake' (default 0.10)")
     a = p.parse_args(argv)
+    # Never break a build over a mistyped input value either: argparse
+    # happily parses nan/inf/negatives, which would emit invalid JSON
+    # (NaN), negative waste, or a quarantine that expires before it
+    # starts. Warn and fall back to the documented defaults/clamps.
+    if not math.isfinite(a.minute_rate) or a.minute_rate < 0:
+        print(f"FlakeLedger: minute-rate {a.minute_rate} is not a usable "
+              "USD/minute; using 0.006.", file=sys.stderr)
+        a.minute_rate = 0.006
+    if not math.isfinite(a.flake_threshold):
+        print(f"FlakeLedger: flake-threshold {a.flake_threshold} is not "
+              "usable; using 0.10.", file=sys.stderr)
+        a.flake_threshold = 0.10
+    elif not 0.0 <= a.flake_threshold <= 1.0:
+        clamped = min(1.0, max(0.0, a.flake_threshold))
+        print(f"FlakeLedger: flake-threshold {a.flake_threshold} outside "
+              f"0-1; clamping to {clamped}.", file=sys.stderr)
+        a.flake_threshold = clamped
+    if a.quarantine_days < 0:
+        print(f"FlakeLedger: quarantine-days {a.quarantine_days} is "
+              "negative; using 14.", file=sys.stderr)
+        a.quarantine_days = 14
     if a.junit:
         files, unmatched = resolve_junit_files(a.junit)
     else:
@@ -787,10 +808,13 @@ def main(argv=None):
         except OSError as exc:
             print(f"FlakeLedger: payload file not written ({exc}).",
                   file=sys.stderr)
-    if a.upload:
-        if not a.upload_url:
-            print("FlakeLedger: --upload set but no --upload-url; nothing sent.", file=sys.stderr)
-            return 2
+    if a.upload and not a.upload_url:
+        # Misconfiguration warns like every other side effect; it must
+        # not fail the build (and the PR verdict below still runs).
+        print("FlakeLedger: upload is on but no upload-url is set; "
+              "nothing sent. Set upload-url to your hosted ingest URL, "
+              "or upload: false to silence this.", file=sys.stderr)
+    elif a.upload:
         try:
             status = upload_payload(records, a.upload_url, api_key=a.api_key)
             # stderr in --json mode so stdout stays parseable JSON.
