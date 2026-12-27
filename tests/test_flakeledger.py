@@ -941,3 +941,58 @@ class TestJsNativeJsonFormats(unittest.TestCase):
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
+
+class TestMochaJsonFormat(unittest.TestCase):
+    """Mocha native JSON previously read as 'no results found' unless
+    mocha-junit-reporter was installed and configured."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_mocha_statuses_retries_and_bad_values(self):
+        base = {"file": "/home/runner/work/app/test/auth.spec.js"}
+        path = self.write("test-results/mocha.json", json.dumps({
+            "stats": {"suites": 1, "tests": 4, "passes": 2,
+                      "failures": 1, "pending": 1},
+            "tests": [{}, {}, {}, {}],
+            "passes": [
+                {**base, "title": "logs in",
+                 "fullTitle": "auth logs in", "duration": 1200,
+                 "currentRetry": 2},
+                {**base, "title": "odd", "fullTitle": "auth odd",
+                 "duration": "NaN", "currentRetry": "junk"}],
+            "failures": [
+                {**base, "title": "rejects",
+                 "fullTitle": "auth rejects", "duration": 300,
+                 "currentRetry": 1}],
+            "pending": [
+                {**base, "title": "later", "fullTitle": "auth later"}]}))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("test/auth.spec.js::auth logs in", "fail", 1.2),
+            ("test/auth.spec.js::auth logs in", "fail", 1.2),
+            ("test/auth.spec.js::auth logs in", "pass", 1.2),
+            ("test/auth.spec.js::auth odd", "pass", 0.0),
+            ("test/auth.spec.js::auth rejects", "fail", 0.3),
+            ("test/auth.spec.js::auth rejects", "fail", 0.3),
+            ("test/auth.spec.js::auth later", "skip", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_mocha_shaped_non_results_are_not_runs(self):
+        for name, body in [
+                ("test-results/mocha.json",
+                 '{"stats": {}, "tests": [{}], "passes": [],'
+                 ' "failures": []}'),
+                ("mocha.json", '{"stats": {"tests": 1}}')]:
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)

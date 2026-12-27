@@ -31,6 +31,7 @@ Maven/Gradle reports already are JUnit and auto-detected):
 | Jest | `jest --json --outputFile=test-results/jest.json` — read as-is, no extra dependency (or add `jest-junit` to `reporters`) |
 | Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` (or `go test -json ./... > test-results/go-test.json` — read as-is) |
 | Cypress | `reporter: 'junit'`, `reporterOptions.mochaFile: 'results/junit-[hash].xml'` |
+| Mocha | `mocha --reporter json > test-results/mocha.json` — read as-is, no extra dependency, retries kept as flake signal |
 | .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |
 | CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |
 

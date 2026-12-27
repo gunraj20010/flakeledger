@@ -239,9 +239,50 @@ def _parse_playwright(path):
         raise ValueError("not a Playwright JSON report")
     return out
 
+def _parse_mocha(path):
+    """Mocha native JSON reporter (`mocha --reporter json`, also what
+    Cypress's mocha layer emits): {stats, tests, pending, failures,
+    passes} where passes/failures/pending hold the final state and
+    currentRetry counts the failed attempts before it. Read as-is so
+    Mocha/Cypress teams need no mocha-junit-reporter dependency.
+    Raises ValueError for JSON without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict) or not isinstance(
+            data.get("stats"), dict) or not all(
+            isinstance(data.get(k), list)
+            for k in ("tests", "passes", "failures")):
+        raise ValueError("not a Mocha JSON report")
+    out = []
+    for key, status in (("passes", "pass"), ("failures", "fail"),
+                        ("pending", "skip")):
+        for t in data.get(key) or []:
+            if not isinstance(t, dict):
+                continue
+            name = t.get("fullTitle") or t.get("title") or ""
+            if not name:
+                continue
+            file_tail = _path_tail(t.get("file"))
+            tid = f"{file_tail}::{name}" if file_tail else str(name)
+            secs = _clean_seconds(t.get("duration")) / 1000.0
+            # currentRetry = failed attempts before the final result:
+            # a pass after retries is the flake signal, a failure after
+            # retries burned every attempt. Emit each before the final.
+            try:
+                retries = max(0, min(int(t.get("currentRetry") or 0), 20))
+            except (TypeError, ValueError):
+                retries = 0
+            if status != "skip":
+                for _ in range(retries):
+                    out.append((tid, "fail", secs))
+            out.append((tid, status, secs))
+    if not out and data["tests"]:
+        raise ValueError("not a Mocha JSON report")
+    return out
+
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
-                   _parse_go_json):
+                   _parse_mocha, _parse_go_json):
         try:
             return parser(path)
         except ValueError:
@@ -327,6 +368,7 @@ AUTODETECT_PATTERNS = (
     "**/*.ndjson",
     # Jest/Vitest/Playwright native JSON reporters, read as-is.
     "**/jest*.json", "**/vitest*.json", "**/playwright-results.json",
+    "**/mocha*.json",
     "results.json",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
@@ -417,6 +459,8 @@ def no_results_report(unmatched, bad, attribution=True):
         "- CTRF: an existing `ctrf/ctrf-report.json` is read as-is",
         "- Cypress: `reporter: 'junit'` with "
         "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
+        "- Mocha: `mocha --reporter json > test-results/mocha.json` "
+        "— read as-is, retries kept as flake signal",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "
