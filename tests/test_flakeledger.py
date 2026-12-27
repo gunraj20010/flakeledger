@@ -627,6 +627,27 @@ class TestRealWorldJUnit(unittest.TestCase):
             '<testsuite><testcase classname="S" name="t" time="n/a"/></testsuite>')
         self.assertEqual(flakeledger.parse_run(path), {"S::t": ("pass", 0.0)})
 
+    def test_nan_inf_negative_time_never_emits_invalid_json(self):
+        # float() parses NaN/inf, so a runner emitting time="NaN" used
+        # to poison averages, print NaN/Infinity (not JSON) and get
+        # the payload rejected by hosted ingest; negatives priced
+        # negative waste. All must degrade to 0 seconds.
+        path = self.write_raw("nan.xml",
+            '<testsuite>'
+            '<testcase classname="S" name="t" time="NaN"/>'
+            '<testcase classname="S" name="t" time="inf"><failure/></testcase>'
+            '<testcase classname="S" name="u" time="-5"/>'
+            '</testsuite>')
+        rows = flakeledger.analyse([path], history_records=[
+            {"test_id": "S::t", "status": "pass",
+             "duration_seconds": float("nan")}])
+        encoded = json.dumps(rows, allow_nan=False)  # raises if NaN/inf
+        self.assertNotIn("NaN", encoded)
+        self.assertTrue(all(r["avg_seconds"] >= 0 for r in rows))
+        payload = flakeledger.build_payload([path])
+        self.assertTrue(all(0 <= r["duration_seconds"] <= 86400
+                            for r in payload))
+
     def test_pipe_and_backtick_in_name_do_not_break_table(self):
         rows = [{"test": "S::t|a`b", "runs": 10, "fails": 5, "passes": 5,
                  "flaky": True, "transitions": 9, "fail_rate": 0.5,

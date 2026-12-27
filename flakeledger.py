@@ -12,6 +12,19 @@ def _local(tag):
     would silently find zero tests and report 'no results'."""
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
+def _clean_seconds(value):
+    """Duration in seconds, or 0.0 when unusable. float() happily parses
+    'NaN'/'inf' from a testcase time attribute (some runners emit them
+    for skipped/parameterised cases), which then poisons averages,
+    emits invalid JSON (NaN/Infinity) and gets the whole payload
+    rejected by the hosted ingest's [0, 86400] check; negatives would
+    price negative waste. A bad duration must not sink the run."""
+    try:
+        secs = float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    return secs if math.isfinite(secs) and secs > 0 else 0.0
+
 def parse_run_list(path):
     """Return [(test_id, status, seconds), ...] in document order.
 
@@ -25,10 +38,7 @@ def parse_run_list(path):
         if _local(case.tag) != "testcase":
             continue
         tid = f"{case.get('classname','')}::{case.get('name','')}"
-        try:
-            secs = float(case.get("time") or 0)
-        except ValueError:  # malformed time must not sink the run
-            secs = 0.0
+        secs = _clean_seconds(case.get("time"))
         child_tags = [_local(c.tag) for c in case]
         if set(child_tags) & {"failure", "error"}:
             status = "fail"
@@ -191,11 +201,9 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0,
     for r in history_records:
         if r.get("status") in ("pass", "fail") and r.get("test_id"):
             history[r["test_id"]].append(r["status"])
-            try:
-                secs = float(r.get("duration_seconds") or 0)
-            except (TypeError, ValueError):
-                secs = 0.0  # hand-edited/corrupt store must not crash
-            durations[r["test_id"]].append(secs)
+            # hand-edited/corrupt store (incl. NaN) must not crash
+            durations[r["test_id"]].append(
+                _clean_seconds(r.get("duration_seconds")))
     for f in run_files:
         for tid, status, secs in parse_run_list(f):
             if status != "skip":
