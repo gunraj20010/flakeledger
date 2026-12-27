@@ -235,8 +235,18 @@ def load_history_store(path):
         return []
     if not isinstance(data, list):
         return []
-    return [r for r in data if isinstance(r, dict)
-            and r.get("test_id") and r.get("status") in ("pass", "fail")]
+    records = [r for r in data if isinstance(r, dict)
+               and r.get("test_id") and r.get("status") in ("pass", "fail")]
+    # Migration: stores written before the single-run payload fix carry
+    # per-shard run ids ("<numeric GITHUB_RUN_ID>-<file index>"), so one
+    # Maven/Gradle run counted as dozens of runs and evicted real history
+    # from the 50-run cap. Collapse those back to the one CI run.
+    for r in records:
+        rid = str(r.get("run_id") or "")
+        base, sep, suffix = rid.rpartition("-")
+        if sep and base.isdigit() and suffix.isdigit():
+            r["run_id"] = base
+    return records
 
 def update_history_store(path, prior, current, max_runs=MAX_HISTORY_RUNS):
     """Append this run's records to the store, replacing any records with
@@ -389,12 +399,19 @@ def hash_test_id(test_id, salt=""):
     return "sha256:" + digest
 
 def build_payload(run_files, repo_id="", run_id="", commit_sha="",
-                  branch="", timestamp="", hash_names=False, hash_salt=""):
+                  branch="", timestamp="", hash_names=False, hash_salt="",
+                  single_run=False):
     """Exact upload payload: one record per test result, exactly the
-    9 fields in PRIVACY.md, nothing else. Pure function; sends nothing."""
+    9 fields in PRIVACY.md, nothing else. Pure function; sends nothing.
+
+    single_run: every file is a shard of ONE CI run (the Action install:
+    Maven/Gradle emit one XML per class), so all records share run_id.
+    Suffixing per file made one run look like dozens, which evicted all
+    real history from the store's 50-run cap and kept PR verdicts at
+    'unknown' forever. Legacy multi-run CLI use keeps per-file ids."""
     records = []
     for i, path in enumerate(run_files):
-        rid = run_id if len(run_files) == 1 else f"{run_id}-{i}" if run_id else os.path.splitext(os.path.basename(path))[0]
+        rid = run_id if (single_run or len(run_files) == 1) else f"{run_id}-{i}" if run_id else os.path.splitext(os.path.basename(path))[0]
         # Document order, not sorted: retry sequence matters.
         for tid, status, secs in parse_run_list(path):
             records.append({
@@ -680,10 +697,15 @@ def main(argv=None):
     # Cross-run history: prior runs from the local store (restored from
     # the customer's Actions cache by the Action). Current run_ids are
     # excluded so a re-run of the same workflow never double-counts.
+    # One Action invocation = one CI run, however many shard files it
+    # found; legacy CLI runs (no store, not in Actions) keep per-file ids.
+    single_run = bool(a.history_store
+                      or os.environ.get("GITHUB_ACTIONS") == "true")
     local_records = build_payload(files, repo_id=a.repo_id,
                                   run_id=a.run_id,
                                   commit_sha=a.commit_sha, branch=a.branch,
-                                  timestamp=a.timestamp)
+                                  timestamp=a.timestamp,
+                                  single_run=single_run)
     prior = []
     if a.history_store:
         current_ids = {r["run_id"] for r in local_records}
@@ -740,7 +762,7 @@ def main(argv=None):
     records = build_payload(files, repo_id=a.repo_id, run_id=a.run_id,
                             commit_sha=a.commit_sha, branch=a.branch,
                             timestamp=a.timestamp, hash_names=a.hash_names,
-                            hash_salt=a.hash_salt)
+                            hash_salt=a.hash_salt, single_run=single_run)
     if a.payload_file:
         try:
             with open(a.payload_file, "w") as fh:

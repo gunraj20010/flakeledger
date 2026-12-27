@@ -405,6 +405,30 @@ class TestHistoryStore(unittest.TestCase):
                                    os.path.join(self.dir, "p.json")])
         self.assertEqual(rc, 0)
         self.assertIn("Building history: 1 run(s)", buf.getvalue())
+        # Shards share one run_id in the store: per-file ids made one
+        # 60-shard run evict every prior run from the 50-run cap.
+        records = flakeledger.load_history_store(self.store)
+        self.assertEqual({r["run_id"] for r in records}, {"run-1"})
+
+    def test_sharded_run_does_not_evict_prior_history(self):
+        files = [write_run(self.dir, i, [(f"Suite{i}", "t", "pass", 1.0)])
+                 for i in range(60)]
+        recs = flakeledger.build_payload(files, run_id="999",
+                                         single_run=True)
+        self.assertEqual({r["run_id"] for r in recs}, {"999"})
+        prior = [{"run_id": str(i), "test_id": "S::t", "status": "pass",
+                  "duration_seconds": 1.0} for i in range(10)]
+        merged = flakeledger.update_history_store(self.store, prior, recs)
+        self.assertEqual(
+            len({r["run_id"] for r in merged if r["test_id"] == "S::t"}), 10)
+
+    def test_legacy_shard_run_ids_collapse_on_load(self):
+        os.makedirs(os.path.dirname(self.store))
+        with open(self.store, "w") as fh:
+            json.dump([{"run_id": f"999-{i}", "test_id": "S::t",
+                        "status": "pass"} for i in range(5)], fh)
+        records = flakeledger.load_history_store(self.store)
+        self.assertEqual({r["run_id"] for r in records}, {"999"})
 
     def test_rerun_same_run_id_does_not_double_count(self):
         import contextlib, io
