@@ -74,6 +74,19 @@ class TestSite(unittest.TestCase):
                     self.assertIn("if: always()", nxt,
                                   f"{p.name}:{i + 1} snippet missing if: always()")
 
+    def test_public_metrics_html_and_json_agree(self):
+        # The trust claim is honest numbers; the page and the JSON once
+        # drifted behind the traffic API and kept superseded targets.
+        import json
+        data = json.loads((DOCS / "metrics.json").read_text())
+        page = (DOCS / "metrics.html").read_text()
+        self.assertIn(f"{data['repo_views']} views / "
+                      f"{data['repo_unique_visitors']} unique visitors", page)
+        self.assertIn(f"GitHub stars: {data['stars']}", page)
+        self.assertIn(f"Revenue: ${data['revenue_usd']}", page)
+        self.assertNotIn("300 installs, 40 private trials", page)
+        self.assertIn("25 Jan 2027", page)
+
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
         # `git add .` must never publish checkout/distribution strategy
