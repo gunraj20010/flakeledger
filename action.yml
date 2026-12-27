@@ -72,14 +72,18 @@ runs:
     # Cross-run history in the customer's own Actions cache: most CI runs
     # produce one JUnit file, so without this a test can never be seen to
     # both pass and fail. Test results only; never leaves the repo.
+    # Key includes job + matrix index: caches are immutable and the first
+    # save wins, so parallel/matrix jobs sharing one key silently lost
+    # every shard's history but the first. Legacy prefix stays last in
+    # restore-keys so existing installs migrate their history once.
     - if: inputs.history != 'false'
       continue-on-error: true
       uses: actions/cache/restore@v4
       with:
         path: .flakeledger/history.json
-        key: flakeledger-history-${{ github.ref_name }}-${{ github.run_id }}
+        key: flakeledger-history-${{ github.ref_name }}-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}
         restore-keys: |
-          flakeledger-history-${{ github.ref_name }}-
+          flakeledger-history-${{ github.ref_name }}-${{ github.job }}-${{ strategy.job-index }}-
           flakeledger-history-
     - id: flakeledger
       shell: bash
@@ -145,7 +149,7 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: .flakeledger/history.json
-        key: flakeledger-history-${{ github.ref_name }}-${{ github.run_id }}
+        key: flakeledger-history-${{ github.ref_name }}-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}
 
 branding:
   icon: "activity"

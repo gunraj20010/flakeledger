@@ -440,6 +440,12 @@ class TestHistoryStore(unittest.TestCase):
         self.assertIn("actions/cache/restore@v4", yml)
         self.assertIn("actions/cache/save@v4", yml)
         self.assertIn("--history-store .flakeledger/history.json", yml)
+        # Parallel/matrix jobs must not share one immutable cache key:
+        # first save wins, other shards' history would silently vanish.
+        key = ("flakeledger-history-${{ github.ref_name }}-"
+               "${{ github.job }}-${{ strategy.job-index }}-"
+               "${{ github.run_id }}")
+        self.assertEqual(yml.count(key), 2)  # restore + save identical
 
 
 if __name__ == "__main__":
