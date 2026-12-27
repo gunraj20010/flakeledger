@@ -469,6 +469,36 @@ class TestRealWorldJUnit(unittest.TestCase):
         self.assertEqual((rows[0]["runs"], rows[0]["fails"]), (2, 1))
         self.assertEqual(len(flakeledger.build_payload([path])), 2)
 
+    def test_surefire_flaky_failure_rerun_is_flaky_not_clean_pass(self):
+        # Surefire rerunFailingTestsCount: failed attempt(s) ride along
+        # as <flakyFailure> children of a testcase that finally passes.
+        path = self.write_raw("surefire.xml",
+            '<testsuite>'
+            '<testcase classname="S" name="t" time="60">'
+            '<flakyFailure message="boom"/></testcase>'
+            '<testcase classname="S" name="ok" time="5"/>'
+            '</testsuite>')
+        rows = {r["test"]: r for r in flakeledger.analyse([path])}
+        self.assertTrue(rows["S::t"]["flaky"])
+        self.assertEqual((rows["S::t"]["runs"], rows["S::t"]["fails"]), (2, 1))
+        self.assertGreater(rows["S::t"]["wasted_minutes_est"], 0)
+        self.assertFalse(rows["S::ok"]["flaky"])
+        # Final status is still pass for parse_run / PR verdict.
+        self.assertEqual(flakeledger.parse_run(path)["S::t"], ("pass", 60.0))
+        self.assertEqual(len(flakeledger.build_payload([path])), 3)
+
+    def test_surefire_rerun_failure_attempts_counted(self):
+        path = self.write_raw("surefire-fail.xml",
+            '<testsuite>'
+            '<testcase classname="S" name="t" time="60">'
+            '<rerunFailure message="a"/><rerunError message="b"/>'
+            '<failure message="final"/></testcase>'
+            '</testsuite>')
+        rows = flakeledger.analyse([path])
+        self.assertEqual((rows[0]["runs"], rows[0]["fails"]), (3, 3))
+        self.assertFalse(rows[0]["flaky"])  # never passed: broken, not flaky
+        self.assertEqual(flakeledger.parse_run(path)["S::t"], ("fail", 60.0))
+
     def test_namespaced_junit_is_found(self):
         path = self.write_raw("ns.xml",
             '<testsuite xmlns="urn:junit">'

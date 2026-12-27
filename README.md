@@ -38,6 +38,7 @@ dirs). If your runner writes elsewhere, add
 `junit-glob: "path/to/*.xml"`. If no results are found it warns in the job
 summary and exits 0 — it never breaks your build over its own setup
 (`strict: "true"` opts into failing instead).
+Maven Surefire/Failsafe reruns are read properly too: a test that failed then passed on rerun (`<flakyFailure>` in the report) counts as flaky from run 1, not as a clean pass.
 The Action writes a waste report to the job summary, emits a
 `::warning::` annotation for each quarantine candidate so flaky tests
 show up in the PR Checks tab (disable with `annotations: "false"`), and

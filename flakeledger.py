@@ -29,13 +29,26 @@ def parse_run_list(path):
             secs = float(case.get("time") or 0)
         except ValueError:  # malformed time must not sink the run
             secs = 0.0
-        child_tags = {_local(c.tag) for c in case}
-        if child_tags & {"failure", "error"}:
+        child_tags = [_local(c.tag) for c in case]
+        if set(child_tags) & {"failure", "error"}:
             status = "fail"
         elif "skipped" in child_tags:
             status = "skip"
         else:
             status = "pass"
+        # Maven Surefire/Failsafe reruns (rerunFailingTestsCount): a test
+        # that failed then passed on rerun is ONE testcase whose final
+        # status is pass, with a <flakyFailure>/<flakyError> child per
+        # failed attempt (<rerunFailure>/<rerunError> when it ultimately
+        # fails). Reading only failure/error calls that a clean pass and
+        # erases exactly the flake signal — emit each failed attempt
+        # before the final result so analyse/payload/history see it.
+        # Final status stays last, so parse_run/PR verdict are unchanged.
+        attempts = sum(1 for t in child_tags if t in
+                       ("flakyFailure", "flakyError",
+                        "rerunFailure", "rerunError"))
+        for _ in range(attempts):
+            out.append((tid, "fail", secs))
         out.append((tid, status, secs))
     return out
 
