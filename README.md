@@ -76,8 +76,9 @@ By default the Action is a dry-run: it prints a sample of the exact upload
 payload — one record per test result, exactly 9 fields (`schema_version`,
 `repo_id`, `run_id`, `commit_sha`, `branch`, `test_id`, `status`,
 `duration_seconds`, `timestamp`) — in the job summary, writes the complete
-payload to `flakeledger-payload.json`, and **sends nothing**. Upload happens only if
-you explicitly opt in:
+payload to `flakeledger-payload.json`, and **sends nothing**. Set
+`preview: "false"` to keep that sample (and your test ids) out of the job
+summary. Upload happens only if you explicitly opt in:
 
 ```yaml
 - uses: gunraj20010/flakeledger@v1

@@ -612,6 +612,8 @@ def main(argv=None):
     p.add_argument("--quarantine-owner", default="", help="owner recorded on quarantine entries (team or person)")
     p.add_argument("--preview", action="store_true",
                    help="dry-run: print the exact 9-field upload payload and send nothing (default behaviour unless --upload)")
+    p.add_argument("--no-preview", action="store_true",
+                   help="hide the payload-preview section (e.g. keep test ids out of the job summary); the payload file is still written unless --payload-file '' is set")
     p.add_argument("--payload-file", metavar="FILE", default="flakeledger-payload.json",
                    help="where to write the preview payload (default flakeledger-payload.json; empty string disables)")
     p.add_argument("--upload", action="store_true",
@@ -752,11 +754,18 @@ def main(argv=None):
             return 2
         try:
             status = upload_payload(records, a.upload_url, api_key=a.api_key)
-            print(f"FlakeLedger: uploaded {len(records)} test results (HTTP {status}).")
+            # stderr in --json mode so stdout stays parseable JSON.
+            print(f"FlakeLedger: uploaded {len(records)} test results (HTTP {status}).",
+                  file=sys.stderr if a.json else sys.stdout)
         except (urllib.error.URLError, OSError, ValueError) as exc:
             # Opt-in upload must never break the customer's build.
             print(f"FlakeLedger: upload failed ({exc}); build not failed.",
                   file=sys.stderr)
+    elif a.no_preview or a.json:
+        # Opted out (Action preview: "false"), or --json where a markdown
+        # section would corrupt the JSON on stdout. Nothing is sent either
+        # way; the payload file above still holds the exact payload.
+        pass
     else:
         # Sample only: dumping every record would bury the report and can
         # exceed GitHub's 1 MB job-summary limit on a large suite. The
@@ -792,7 +801,8 @@ def main(argv=None):
                     history_records=prior,
                     current_is_all_files=bool(a.history_store
                                               or a.history_file))
-                print(f"FlakeLedger: PR verdict '{overall}' comment {action}: {url}")
+                print(f"FlakeLedger: PR verdict '{overall}' comment {action}: {url}",
+                      file=sys.stderr if a.json else sys.stdout)
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 print(f"FlakeLedger: PR comment failed ({exc}); build not failed.",
                       file=sys.stderr)

@@ -123,6 +123,29 @@ class TestPayloadPreview(unittest.TestCase):
             with open(payload) as fh:
                 self.assertEqual(len(json.load(fh)), 50)
 
+    def test_no_preview_hides_payload_section(self):
+        # preview: "false" must keep test ids out of the job summary.
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = flakeledger.main([self.file, "--no-preview",
+                                   "--payload-file", ""])
+        self.assertEqual(rc, 0)
+        self.assertNotIn("Payload preview", out.getvalue())
+        self.assertNotIn('"test_id"', out.getvalue())
+
+    def test_json_stdout_is_pure_json(self):
+        # --json consumers pipe stdout into a parser; the markdown
+        # preview section used to corrupt it.
+        import contextlib, io, json
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = flakeledger.main([self.file, "--json",
+                                   "--payload-file", ""])
+        self.assertEqual(rc, 0)
+        rows = json.loads(out.getvalue())
+        self.assertTrue(rows)
+
     def test_upload_requires_url_and_opt_in(self):
         import contextlib, io
         with contextlib.redirect_stdout(io.StringIO()), \
