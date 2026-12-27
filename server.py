@@ -218,7 +218,10 @@ def payload_repos(payload):
 
 
 def ingest(payload):
-    """Store run(s). Idempotent on (repo, run_id). Returns (status, dict)."""
+    """Store run(s). Idempotent on (repo, run_id) for an exact re-upload,
+    but matrix/sharded jobs all upload under the same GITHUB_RUN_ID with
+    disjoint test sets: merge those instead of dropping every shard after
+    the first. Returns (status, dict)."""
     runs, err = normalise(payload)
     if err:
         return 400, {"error": err}
@@ -230,19 +233,34 @@ def ingest(payload):
     with _lock, db() as conn:
         for run in runs:
             repo, run_id = run["repo"], str(run["run_id"])
-            cur = conn.execute(
+            conn.execute(
                 "INSERT OR IGNORE INTO runs(repo,run_id,commit_sha,branch) VALUES(?,?,?,?)",
                 (repo, run_id, run.get("commit"), run.get("branch")),
             )
-            if cur.rowcount == 0:
+            # Multiplicity-aware diff: a retry legitimately stores the
+            # same (test, status, seconds) twice, so only rows beyond the
+            # count already stored are new. Exact re-upload inserts none.
+            existing = {}
+            for tid, status, secs in conn.execute(
+                    "SELECT test_id,status,seconds FROM results "
+                    "WHERE repo=? AND run_id=?", (repo, run_id)):
+                key = (tid, status, secs)
+                existing[key] = existing.get(key, 0) + 1
+            fresh = []
+            for t in run["tests"]:
+                key = (t["id"], t["status"], float(t.get("seconds", 0)))
+                if existing.get(key, 0) > 0:
+                    existing[key] -= 1
+                else:
+                    fresh.append((repo, run_id) + key)
+            if not fresh:
                 duplicates += 1
                 continue
             conn.executemany(
                 "INSERT INTO results(repo,run_id,test_id,status,seconds) VALUES(?,?,?,?,?)",
-                [(repo, run_id, t["id"], t["status"], float(t.get("seconds", 0)))
-                 for t in run["tests"]],
+                fresh,
             )
-            stored += len(run["tests"])
+            stored += len(fresh)
     first = runs[0]
     return (201 if stored else 200), {
         "repo": first["repo"], "run_id": str(first["run_id"]),

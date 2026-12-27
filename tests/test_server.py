@@ -99,6 +99,30 @@ class TestServer(unittest.TestCase):
         self.assertEqual(req("POST", "/ingest", [bad])[0], 400)
         self.assertEqual(req("POST", "/ingest", [])[0], 400)
 
+    def test_08_matrix_shards_same_run_id_merge(self):
+        # SYNTHETIC: matrix jobs share one GITHUB_RUN_ID but upload disjoint
+        # test sets; later shards must merge, not drop as duplicates.
+        def shard(tests):
+            return {"repo": "synthetic/matrix", "run_id": "555",
+                    "branch": "main", "tests": tests}
+        code, body = req("POST", "/ingest", shard([
+            {"id": "A::test_one", "status": "fail", "seconds": 10},
+            {"id": "A::test_one", "status": "pass", "seconds": 10}]))
+        self.assertEqual((code, json.loads(body)["stored"]), (201, 2), body)
+        code, body = req("POST", "/ingest", shard([
+            {"id": "B::test_two", "status": "pass", "seconds": 4}]))
+        d = json.loads(body)
+        self.assertEqual((code, d["stored"], d["duplicate"]), (201, 1, False), body)
+        # Exact re-upload of either shard still stores nothing new.
+        code, body = req("POST", "/ingest", shard([
+            {"id": "B::test_two", "status": "pass", "seconds": 4}]))
+        d = json.loads(body)
+        self.assertEqual((code, d["stored"], d["duplicate"]), (200, 0, True), body)
+        code, body = req("GET", "/report/synthetic/matrix?format=json")
+        d = json.loads(body)
+        self.assertEqual((d["runs_analysed"], d["tests_seen"], d["flaky_tests"]),
+                         (1, 2, 1))
+
     def test_05_validation_and_limits(self):
         self.assertEqual(req("POST", "/ingest", {"repo": "nope", "run_id": "1", "tests": []})[0], 400)
         bad = synthetic_run(97, False); bad["tests"][0]["status"] = "exploded"
