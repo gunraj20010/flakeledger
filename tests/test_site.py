@@ -89,6 +89,18 @@ class TestSite(unittest.TestCase):
         self.assertNotIn("300 installs, 40 private trials", page)
         self.assertIn("25 Jan 2027", page)
 
+    def test_public_copy_names_native_formats_not_junit_only(self):
+        # Native Jest/Playwright/Mocha/Go/.NET/CTRF support shipped, but
+        # README/Marketplace/hosted copy still said "JUnit only" — a
+        # first-install visitor on those runners would self-disqualify.
+        root = DOCS.parent
+        for rel in ("README.md", "action.yml", "server.py"):
+            text = (root / rel).read_text()
+            self.assertNotIn("JUnit test results only", text, rel)
+            self.assertNotIn("from JUnit results", text, rel)
+            for fmt in ("Jest", "Playwright", "Mocha"):
+                self.assertIn(fmt, text, f"{rel} missing {fmt}")
+
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
         # `git add .` must never publish checkout/distribution strategy

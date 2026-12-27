@@ -11,7 +11,7 @@ exactly which tests are flaky, what each one costs in reruns and minutes,
 and quarantines them before they block the next merge.
 
 - Free open-source GitHub Action, runs inside your CI
-- Reads JUnit test results only. No source code, logs or secrets leave your repo
+- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha JSON, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
 - Flat pricing by test results, never per committer: $19 / $49 / $99 per month
 - Deterministic statistics. No AI wrapper, no black box
 
@@ -20,8 +20,9 @@ and quarantines them before they block the next merge.
 - uses: gunraj20010/flakeledger@v1
   if: always()
 ```
-**Step 0 — make your runner emit JUnit XML** (most don't until asked;
-Maven/Gradle reports already are JUnit and auto-detected):
+**Step 0 — make your runner emit test results** (most don't until asked;
+Maven/Gradle reports already are JUnit and auto-detected, and several
+runners' native JSON is read as-is — no extra dependency):
 
 | Runner | One line |
 |---|---|
@@ -35,9 +36,9 @@ Maven/Gradle reports already are JUnit and auto-detected):
 | .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |
 | CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |
 
-That is the whole install. FlakeLedger auto-detects JUnit XML in the usual
+That is the whole install. FlakeLedger auto-detects results in the usual
 places (`test-results/`, `reports/`, `junit*.xml`, Maven/Gradle report
-dirs). If your runner writes elsewhere, add
+dirs, `TestResults/`, `ctrf/`). If your runner writes elsewhere, add
 `junit-glob: "path/to/*.xml"`. If no results are found it warns in the job
 summary and exits 0 — it never breaks your build over its own setup
 (`strict: "true"` opts into failing instead).

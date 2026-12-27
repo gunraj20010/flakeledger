@@ -432,7 +432,7 @@ def parseable_files(files):
 def no_results_report(unmatched, bad, attribution=True):
     lines = [
         "# FlakeLedger CI waste report", "",
-        "No JUnit test results found, so there is nothing to analyse yet. "
+        "No test results found, so there is nothing to analyse yet. "
         "Your build is **not** failed by this.",
         "",
         "FlakeLedger looked in the usual places (`test-results/`, "
@@ -440,7 +440,7 @@ def no_results_report(unmatched, bad, attribution=True):
         "If your runner writes JUnit XML elsewhere, point at it:",
         "", "```yaml", "- uses: gunraj20010/flakeledger@v1", "  with:",
         '    junit-glob: "path/to/*.xml"', "```", "",
-        "Most runners do not emit JUnit XML until you ask. Copy the line "
+        "Most runners do not emit results until you ask. Copy the line "
         "for yours into the test step, then re-run — FlakeLedger "
         "auto-detects `test-results/`:", "",
         "- pytest: `pytest --junitxml=test-results/junit.xml`",

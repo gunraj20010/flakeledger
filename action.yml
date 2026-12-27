@@ -1,5 +1,5 @@
 name: FlakeLedger
-description: Rank flaky tests and wasted GitHub Actions minutes from JUnit results. No source code or logs leave your repo.
+description: Rank flaky tests and wasted GitHub Actions minutes from JUnit or native Jest/Playwright/Mocha/Go/.NET results. No source code or logs leave your repo.
 inputs:
   junit-glob:
     description: "Glob of JUnit XML files, one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, junit*.xml, Maven/Gradle dirs)"

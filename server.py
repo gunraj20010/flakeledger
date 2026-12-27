@@ -371,8 +371,9 @@ reruns, and quarantines them before they block the next merge.</p>
 <p><strong>Install (free, open source, runs in your CI):</strong></p>
 <pre>- uses: gunraj20010/flakeledger@v1
   if: always()</pre>
-<p>That is the whole install. It reads JUnit test results only — no source
-code, logs or secrets leave your repo. History builds itself across runs;
+<p>That is the whole install. It reads test results only (JUnit XML or
+native Jest/Vitest/Playwright/Mocha/Go/.NET/CTRF reports, auto-detected)
+— no source code, logs or secrets leave your repo. History builds itself across runs;
 flakes surface from run 2.</p>
 <p><strong>Hosted dashboard:</strong> opt in with
 <code>upload: "true"</code> and an API key to send the exact 9-field payload
