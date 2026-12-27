@@ -70,8 +70,10 @@ class TestSite(unittest.TestCase):
             lines = p.read_text().splitlines()
             for i, line in enumerate(lines):
                 if "uses: gunraj20010/flakeledger@" in line:
+                    # Next line in a YAML block, or same line in the
+                    # landing copy-button JS string ("...\n  if: always()").
                     nxt = lines[i + 1] if i + 1 < len(lines) else ""
-                    self.assertIn("if: always()", nxt,
+                    self.assertIn("if: always()", line + nxt,
                                   f"{p.name}:{i + 1} snippet missing if: always()")
 
     def test_public_metrics_html_and_json_agree(self):
