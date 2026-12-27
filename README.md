@@ -112,10 +112,10 @@ steps:
   - uses: gunraj20010/flakeledger@v1
     if: always()
     with:
-      junit-glob: "test-results/*.xml"   # oldest first; last file = this run
+      junit-glob: "test-results/*.xml"   # every file = this run (shards/per-class XML included)
       pr-comment: "true"                 # default "false"
       github-token: ${{ secrets.GITHUB_TOKEN }}
-      # history-file: "flakeledger-history.json"  # optional; default: all files except the last
+      # history-file: "flakeledger-history.json"  # optional; default: the cached history store
       # flake-threshold: "0.10"                   # optional
 ```
 

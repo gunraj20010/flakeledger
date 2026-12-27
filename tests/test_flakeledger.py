@@ -369,6 +369,20 @@ class TestHistoryStore(unittest.TestCase):
         self.assertIn("Flaky tests: 1", report)
         self.assertIn("Suite::test_flaky", report)
 
+    def test_many_files_one_run_counts_as_one_run(self):
+        # Maven/Gradle first install: dozens of per-class XML files in
+        # a single run must report 1 run (building history), not dozens.
+        import contextlib, io
+        files = [write_run(self.dir, i, [(f"Suite{i}", "t", "pass", 1.0)])
+                 for i in range(12)]
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            rc = flakeledger.main([*files, "--history-store", self.store,
+                                   "--run-id", "run-1",
+                                   "--payload-file",
+                                   os.path.join(self.dir, "p.json")])
+        self.assertEqual(rc, 0)
+        self.assertIn("Building history: 1 run(s)", buf.getvalue())
+
     def test_rerun_same_run_id_does_not_double_count(self):
         import contextlib, io
         with contextlib.redirect_stdout(io.StringIO()):

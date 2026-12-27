@@ -127,6 +127,23 @@ class TestMockedGitHub(unittest.TestCase):
         self.assertEqual((overall, action), ("likely-flake", "created"))
         self.assertIn("Probably not", calls[1][2]["body"])
 
+    def test_sharded_current_run_reads_every_file(self):
+        # Maven/Gradle/sharded suites: many XML files, ONE run. The
+        # failing flake sits in the first shard, not the last file —
+        # reading only the last file would call this PR green.
+        d = tempfile.mkdtemp()
+        shard1 = write_run(d, 1, [("Suite", "flaky", "fail", 1)])
+        shard2 = write_run(d, 2, [("Suite", "stable", "pass", 1)])
+        records = [{"test_id": "Suite::flaky",
+                    "status": "fail" if i % 2 else "pass"}
+                   for i in range(10)]
+        opener, calls = self.opener_factory([])
+        overall, action, _ = flakeledger.run_pr_comment(
+            [shard1, shard2], repo="o/r", pr_number=7, token="tok",
+            opener=opener, history_records=records)
+        self.assertEqual((overall, action), ("likely-flake", "created"))
+        self.assertIn("Suite::flaky", calls[1][2]["body"])
+
     def test_pr_number_from_event(self):
         d = tempfile.mkdtemp(); p = os.path.join(d, "event.json")
         json.dump({"pull_request": {"number": 42}}, open(p, "w"))

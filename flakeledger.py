@@ -564,18 +564,29 @@ def pr_number_from_event(event_path):
 
 def run_pr_comment(run_files, history_file="", threshold=0.10, repo="",
                    pr_number=None, token="", api_url="https://api.github.com",
-                   opener=None, attribution=True, history_records=()):
-    """Current run = last JUnit file. History = history_file if given,
-    else prior-run records from the history store, else earlier files.
-    Returns (overall, action, url)."""
+                   opener=None, attribution=True, history_records=(),
+                   current_is_all_files=None):
+    """History = history_file if given, else prior-run records from the
+    history store, else earlier files (legacy multi-run CLI use, where
+    the current run is the last file). When history comes from elsewhere
+    (the normal Action install), ALL files are shards of the current
+    run — Maven/Gradle emit one XML per test class and sharded suites
+    one per shard, so reading only the last file would silently miss
+    every failing test in the other shards. Returns (overall, action, url)."""
+    if current_is_all_files is None:
+        current_is_all_files = bool(history_file or history_records)
     # Final status per test: a retry that passed is not a failure.
-    current = parse_run(run_files[-1])
+    current = {}
+    for f in (run_files if current_is_all_files else run_files[-1:]):
+        current.update(parse_run(f))
     failing = sorted(t for t, (s, _x) in current.items() if s == "fail")
     if history_file:
         history = load_history(history_file)
     elif history_records:
         history = {}
         for r in history_records:
+            if r.get("status") not in ("pass", "fail"):
+                continue
             h = history.setdefault(r["test_id"],
                                    {"runs": 0, "fails": 0, "passes": 0})
             h["runs"] += 1
@@ -677,7 +688,12 @@ def main(argv=None):
         prior = [r for r in load_history_store(a.history_store)
                  if r.get("run_id") not in current_ids]
     rows = analyse(files, a.minute_rate, history_records=prior)
-    n_runs = len({r.get("run_id") for r in prior}) + len(files)
+    # With a history store, every file found this run is a shard of ONE
+    # run (Maven/Gradle write one XML per class): counting files as runs
+    # would tell a first installer "50 runs" and hide the building-
+    # history note. Without a store, files are runs (legacy CLI use).
+    n_runs = len({r.get("run_id") for r in prior}) + (
+        1 if a.history_store else len(files))
     if a.history_store:
         try:
             update_history_store(a.history_store, prior, local_records)
@@ -773,7 +789,9 @@ def main(argv=None):
                     pr_number=pr, token=token,
                     api_url=os.environ.get("GITHUB_API_URL", "https://api.github.com"),
                     attribution=not a.no_attribution,
-                    history_records=prior)
+                    history_records=prior,
+                    current_is_all_files=bool(a.history_store
+                                              or a.history_file))
                 print(f"FlakeLedger: PR verdict '{overall}' comment {action}: {url}")
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 print(f"FlakeLedger: PR comment failed ({exc}); build not failed.",
