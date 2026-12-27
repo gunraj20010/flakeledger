@@ -487,6 +487,37 @@ class TestHistoryStore(unittest.TestCase):
                 os.environ["GITHUB_OUTPUT"] = old
         self.assertEqual(rc, 0)
 
+    def test_no_results_unwritable_side_effects_never_break_build(self):
+        # First install with no JUnit yet + unwritable paths: the
+        # no-results path must warn and exit 0, like the results path.
+        directory = tempfile.mkdtemp()
+        blocked = os.path.join(directory, "blocked")
+        os.mkdir(blocked)
+        old = os.environ.get("GITHUB_OUTPUT")
+        os.environ["GITHUB_OUTPUT"] = blocked
+        try:
+            rc = flakeledger.main([
+                os.path.join(directory, "nope", "*.xml"),
+                "--payload-file", blocked,
+                "--annotations", blocked, "--quarantine", blocked])
+        finally:
+            if old is None:
+                os.environ.pop("GITHUB_OUTPUT", None)
+            else:
+                os.environ["GITHUB_OUTPUT"] = old
+        self.assertEqual(rc, 0)
+
+    def test_malformed_history_duration_never_crashes(self):
+        # A hand-edited/corrupt history store with a non-numeric
+        # duration must degrade to 0s, not crash the customer's build.
+        rows = flakeledger.analyse([], history_records=[
+            {"test_id": "S::t", "status": "pass",
+             "duration_seconds": "abc"},
+            {"test_id": "S::t", "status": "fail",
+             "duration_seconds": None}])
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]["flaky"])
+
     def test_action_yml_python_fallback_wired(self):
         path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
         with open(path) as fh:

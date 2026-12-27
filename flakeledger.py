@@ -191,8 +191,11 @@ def analyse(run_files, minute_rate=0.006, rerun_factor=1.0,
     for r in history_records:
         if r.get("status") in ("pass", "fail") and r.get("test_id"):
             history[r["test_id"]].append(r["status"])
-            durations[r["test_id"]].append(
-                float(r.get("duration_seconds") or 0))
+            try:
+                secs = float(r.get("duration_seconds") or 0)
+            except (TypeError, ValueError):
+                secs = 0.0  # hand-edited/corrupt store must not crash
+            durations[r["test_id"]].append(secs)
     for f in run_files:
         for tid, status, secs in parse_run_list(f):
             if status != "skip":
@@ -675,18 +678,32 @@ def main(argv=None):
         # Never break a customer's build over missing/misconfigured
         # results: explain in the job summary, emit zero outputs, exit 0
         # (unless --strict). This is the first-install experience.
-        write_github_outputs([], os.environ.get("GITHUB_OUTPUT", ""))
-        if a.annotations:
-            with open(a.annotations, "w") as fh:
-                fh.write("::warning title=FlakeLedger::No JUnit test "
-                         "results found; see the job summary for how to "
-                         "point FlakeLedger at them.\n")
-        if a.quarantine:
-            with open(a.quarantine, "w") as fh:
-                json.dump({"quarantine": []}, fh, indent=2)
-        if a.payload_file:
-            with open(a.payload_file, "w") as fh:
-                json.dump([], fh, indent=2)
+        # Same never-break rule as the results path: unwritable
+        # outputs/annotations/quarantine/payload warn, never crash.
+        # (This path is the first install; crashing here breaks the
+        # very build the report promises not to fail.)
+        try:
+            write_github_outputs([], os.environ.get("GITHUB_OUTPUT", ""))
+        except OSError as exc:
+            print(f"FlakeLedger: outputs not written ({exc}).",
+                  file=sys.stderr)
+        for path, write in (
+                (a.annotations, lambda fh: fh.write(
+                    "::warning title=FlakeLedger::No JUnit test "
+                    "results found; see the job summary for how to "
+                    "point FlakeLedger at them.\n")),
+                (a.quarantine,
+                 lambda fh: json.dump({"quarantine": []}, fh, indent=2)),
+                (a.payload_file,
+                 lambda fh: json.dump([], fh, indent=2))):
+            if not path:
+                continue
+            try:
+                with open(path, "w") as fh:
+                    write(fh)
+            except OSError as exc:
+                print(f"FlakeLedger: {path} not written ({exc}).",
+                      file=sys.stderr)
         print("[]" if a.json else no_results_report(
             unmatched, bad, attribution=not a.no_attribution))
         if not a.json:
