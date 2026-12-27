@@ -820,3 +820,46 @@ class TestCtrfFormat(unittest.TestCase):
         self.assertEqual(len(found), 2)
         rows = flakeledger.analyse(found)
         self.assertTrue(rows[0]["flaky"])
+
+class TestGoJsonFormat(unittest.TestCase):
+    """`go test -json` NDJSON previously read as 'no results found'."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_go_json_events_and_package_rows_ignored(self):
+        lines = [
+            {"Action": "run", "Package": "example.com/auth", "Test": "TestLogin"},
+            {"Action": "output", "Package": "example.com/auth",
+             "Test": "TestLogin", "Output": "=== RUN\n"},
+            {"Action": "fail", "Package": "example.com/auth",
+             "Test": "TestLogin", "Elapsed": 1.5},
+            {"Action": "pass", "Package": "example.com/auth",
+             "Test": "TestLogin", "Elapsed": 1.2},
+            {"Action": "skip", "Package": "example.com/auth",
+             "Test": "TestOff", "Elapsed": 0},
+            {"Action": "fail", "Package": "example.com/auth", "Elapsed": 3},
+            "not json",
+        ]
+        path = self.write("test-results/go-test.json",
+                          "\n".join(json.dumps(x) if isinstance(x, dict) else x
+                                    for x in lines))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("example.com/auth::TestLogin", "fail", 1.5),
+            ("example.com/auth::TestLogin", "pass", 1.2),
+            ("example.com/auth::TestOff", "skip", 0.0)])
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertEqual(found, [path])
+        self.assertTrue(flakeledger.analyse(found)[0]["flaky"])
+
+    def test_non_go_json_is_not_a_run(self):
+        path = self.write("test-results/data.json", '{"name": "app"}\n')
+        good, bad = flakeledger.parseable_files([path])
+        self.assertEqual((good, bad), ([], [path]))

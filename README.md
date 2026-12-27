@@ -29,7 +29,7 @@ Maven/Gradle reports already are JUnit and auto-detected):
 | Vitest | `vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml` |
 | Playwright | `reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]` in config |
 | Jest | add `['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]` to `reporters` |
-| Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` |
+| Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` (or `go test -json ./... > test-results/go-test.json` — read as-is) |
 | Cypress | `reporter: 'junit'`, `reporterOptions.mochaFile: 'results/junit-[hash].xml'` |
 | .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |
 | CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |

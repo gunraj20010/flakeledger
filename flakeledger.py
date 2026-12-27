@@ -118,6 +118,44 @@ def _parse_ctrf(path):
         out.append((tid, status, secs))
     return out
 
+_GO_STATUS = {"pass": "pass", "fail": "fail", "skip": "skip"}
+
+def _parse_go_json(path):
+    """`go test -json` NDJSON: one event per line, terminal events carry
+    Action pass/fail/skip + Test + Package + Elapsed (seconds). Go teams
+    without gotestsum previously read as 'no results found'. Package-level
+    terminal events (no Test) are ignored — they would double-count.
+    Repeated runs (-count=2, retries) keep every attempt in order.
+    Raises ValueError when no test events are present."""
+    out = []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            status = _GO_STATUS.get(ev.get("Action") or "")
+            test = ev.get("Test") or ""
+            if not status or not test:
+                continue
+            pkg = ev.get("Package") or ""
+            tid = f"{pkg}::{test}" if pkg else str(test)
+            out.append((tid, status, _clean_seconds(ev.get("Elapsed"))))
+    if not out:
+        raise ValueError("not a go test -json report")
+    return out
+
+def _parse_json_file(path):
+    try:
+        return _parse_ctrf(path)
+    except ValueError:
+        return _parse_go_json(path)
+
 def parse_run_list(path):
     """Return [(test_id, status, seconds), ...] in document order.
 
@@ -125,8 +163,8 @@ def parse_run_list(path):
     usually a retry (fail then pass) or a sharded/parameterised rerun —
     exactly the flake signal this tool exists to price. Collapsing to
     last-wins would erase it."""
-    if str(path).lower().endswith(".json"):
-        return _parse_ctrf(path)
+    if str(path).lower().endswith((".json", ".ndjson", ".jsonl")):
+        return _parse_json_file(path)
     out = []
     root = ET.parse(path).getroot()
     for case in root.iter():
@@ -192,6 +230,9 @@ AUTODETECT_PATTERNS = (
     "TestResults/**/*.trx", "TestResults/**/*.xml", "**/*.trx",
     # CTRF JSON reporters default to ctrf/ctrf-report.json.
     "ctrf/**/*.json", "**/ctrf-report.json", "**/ctrf/*.json",
+    # Go: `go test -json > test-results/go-test.json` (NDJSON events).
+    "test-results/**/*.json", "**/go-test*.json", "**/gotest*.json",
+    "**/*.ndjson",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
 
@@ -273,7 +314,8 @@ def no_results_report(unmatched, bad, attribution=True):
         "- Jest: add `['jest-junit', { outputDirectory: 'test-results', "
         "outputName: 'junit.xml' }]` to `reporters` in the Jest config",
         "- Go: `gotestsum --junitfile test-results/junit.xml -- "
-        "-count=1 ./...`",
+        "-count=1 ./...` (or `go test -json ./... > "
+        "test-results/go-test.json` — read as-is)",
         "- CTRF: an existing `ctrf/ctrf-report.json` is read as-is",
         "- Cypress: `reporter: 'junit'` with "
         "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
