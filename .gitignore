@@ -2,3 +2,13 @@ __pycache__/
 *.pyc
 *.db
 flakeledger-payload.json
+# Internal operating notes live in this working copy only; never publish.
+CHECKOUT.md
+CONTENT-ROUND3.md
+DISTRIBUTION.md
+GROWTH.md
+RESEARCH.md
+launch-devto.md
+# Runtime outputs from dogfooding the Action in this repo.
+.flakeledger/
+flakeledger-quarantine.json

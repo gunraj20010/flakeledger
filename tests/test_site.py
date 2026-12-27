@@ -74,6 +74,17 @@ class TestSite(unittest.TestCase):
                     self.assertIn("if: always()", nxt,
                                   f"{p.name}:{i + 1} snippet missing if: always()")
 
+    def test_internal_notes_are_gitignored(self):
+        # Internal operating notes sit in this working copy; a stray
+        # `git add .` must never publish checkout/distribution strategy
+        # to the public repo. Guard the .gitignore entries.
+        root = DOCS.parent
+        ignored = (root / ".gitignore").read_text().splitlines()
+        for name in ("CHECKOUT.md", "CONTENT-ROUND3.md", "DISTRIBUTION.md",
+                     "GROWTH.md", "RESEARCH.md", "launch-devto.md",
+                     ".flakeledger/", "flakeledger-quarantine.json"):
+            self.assertIn(name, ignored, f".gitignore missing {name}")
+
 
 if __name__ == "__main__":
     unittest.main()
