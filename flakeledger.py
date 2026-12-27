@@ -25,6 +25,58 @@ def _clean_seconds(value):
         return 0.0
     return secs if math.isfinite(secs) and secs > 0 else 0.0
 
+def _trx_seconds(value):
+    """TRX duration is a .NET TimeSpan ('00:00:01.2345678', optionally
+    'd.hh:mm:ss'); unusable values degrade to 0 like _clean_seconds."""
+    try:
+        days, _, rest = str(value or "").partition(".")
+        if ":" not in rest:  # no day part; the dot was fractional secs
+            days, rest = "0", str(value or "")
+        parts = rest.split(":")
+        if len(parts) != 3:
+            return 0.0
+        secs = (int(days) * 86400 + int(parts[0]) * 3600
+                + int(parts[1]) * 60 + float(parts[2]))
+    except (TypeError, ValueError):
+        return 0.0
+    return secs if math.isfinite(secs) and secs > 0 else 0.0
+
+# .NET result formats: `dotnet test` emits TRX by default and NUnit /
+# xUnit.net XML via loggers — none of them contain <testcase>, so a
+# .NET install previously read its own results as "no results found".
+_DOTNET_STATUS = {
+    # NUnit3 result= / NUnit2 result=
+    "Passed": "pass", "Success": "pass",
+    "Failed": "fail", "Failure": "fail", "Error": "fail",
+    "Skipped": "skip", "Ignored": "skip", "Inconclusive": "skip",
+    "Warning": "skip", "NotRunnable": "skip",
+    # xUnit.net result=
+    "Pass": "pass", "Fail": "fail", "Skip": "skip",
+    # TRX outcome=
+    "NotExecuted": "skip", "Timeout": "fail", "Aborted": "fail",
+}
+
+def _dotnet_case(case):
+    """(test_id, status, seconds) for an NUnit/xUnit/TRX element, else
+    None. Only leaf result elements match, never suite/assembly rows
+    (which also carry result= and would double-count every test)."""
+    tag = _local(case.tag)
+    if tag == "test-case":  # NUnit
+        status = _DOTNET_STATUS.get(case.get("result") or "")
+        tid = case.get("fullname") or case.get("name") or ""
+        secs = _clean_seconds(case.get("duration") or case.get("time"))
+    elif tag == "test" and case.get("result") in ("Pass", "Fail", "Skip"):
+        status = _DOTNET_STATUS[case.get("result")]  # xUnit.net
+        tid = case.get("name") or ""
+        secs = _clean_seconds(case.get("time"))
+    elif tag == "UnitTestResult":  # TRX (dotnet test default)
+        status = _DOTNET_STATUS.get(case.get("outcome") or "")
+        tid = case.get("testName") or ""
+        secs = _trx_seconds(case.get("duration"))
+    else:
+        return None
+    return (tid, status, secs) if status and tid else None
+
 def parse_run_list(path):
     """Return [(test_id, status, seconds), ...] in document order.
 
@@ -35,6 +87,10 @@ def parse_run_list(path):
     out = []
     root = ET.parse(path).getroot()
     for case in root.iter():
+        dotnet = _dotnet_case(case)
+        if dotnet:
+            out.append(dotnet)
+            continue
         if _local(case.tag) != "testcase":
             continue
         tid = f"{case.get('classname','')}::{case.get('name','')}"
@@ -88,6 +144,9 @@ AUTODETECT_PATTERNS = (
     "spec/reports/**/*.xml", "tmp/rspec/**/*.xml", "results/**/*.xml",
     "artifacts/**/*.xml", "cypress/results/**/*.xml",
     "**/test-results/**/*.xml",
+    # .NET: dotnet test writes TRX (and NUnit/xUnit XML via loggers)
+    # under TestResults/ by default.
+    "TestResults/**/*.trx", "TestResults/**/*.xml", "**/*.trx",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
 
@@ -173,7 +232,10 @@ def no_results_report(unmatched, bad, attribution=True):
         "- Cypress: `reporter: 'junit'` with "
         "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
-        "and auto-detected.", "",
+        "and auto-detected.",
+        "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "
+        "(TRX, NUnit and xUnit.net XML are read too, auto-detected "
+        "under `TestResults/`).", "",
         "Per-runner guides: "
         "https://gunraj20010.github.io/flakeledger/",
     ]

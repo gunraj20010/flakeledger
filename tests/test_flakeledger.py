@@ -681,3 +681,80 @@ class TestRealWorldJUnit(unittest.TestCase):
                  "wasted_usd_est": 0}]
         md = flakeledger.report_md(rows, 1)
         self.assertNotIn("Slowest tests", md)
+
+
+class TestDotNetFormats(unittest.TestCase):
+    """dotnet test emits TRX by default; NUnit/xUnit XML via loggers.
+    None contain <testcase>, so .NET installs read as 'no results'."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_trx_namespaced(self):
+        path = self.write("results.trx",
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/'
+            'TeamTest/2010"><Results>'
+            '<UnitTestResult testName="Ns.Class.Flaky" outcome="Failed" '
+            'duration="00:00:02.5000000"/>'
+            '<UnitTestResult testName="Ns.Class.Ok" outcome="Passed" '
+            'duration="00:01:00"/>'
+            '<UnitTestResult testName="Ns.Class.Off" '
+            'outcome="NotExecuted" duration="00:00:00"/>'
+            '</Results></TestRun>')
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Ns.Class.Flaky", "fail", 2.5),
+            ("Ns.Class.Ok", "pass", 60.0),
+            ("Ns.Class.Off", "skip", 0.0)])
+
+    def test_trx_bad_duration_degrades(self):
+        self.assertEqual(flakeledger._trx_seconds("garbage"), 0.0)
+        self.assertEqual(flakeledger._trx_seconds("1.02:00:00"), 93600.0)
+        self.assertEqual(flakeledger._trx_seconds(""), 0.0)
+
+    def test_nunit3_leaf_only(self):
+        path = self.write("nunit.xml",
+            '<test-run><test-suite type="Assembly" result="Failed">'
+            '<test-case fullname="Ns.Class.Flaky" result="Failed" '
+            'duration="1.25"/>'
+            '<test-case fullname="Ns.Class.Ok" result="Passed" '
+            'duration="0.5"/>'
+            '<test-case fullname="Ns.Class.Off" result="Skipped" '
+            'duration="0"/>'
+            '</test-suite></test-run>')
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Ns.Class.Flaky", "fail", 1.25),
+            ("Ns.Class.Ok", "pass", 0.5),
+            ("Ns.Class.Off", "skip", 0.0)])
+
+    def test_xunit(self):
+        path = self.write("xunit.xml",
+            '<assemblies><assembly><collection>'
+            '<test name="Ns.Class.Flaky" type="Ns.Class" method="Flaky" '
+            'result="Fail" time="3.0"/>'
+            '<test name="Ns.Class.Ok" type="Ns.Class" method="Ok" '
+            'result="Pass" time="1.0"/>'
+            '</collection></assembly></assemblies>')
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Ns.Class.Flaky", "fail", 3.0),
+            ("Ns.Class.Ok", "pass", 1.0)])
+
+    def test_dotnet_flake_across_runs_and_autodetect(self):
+        os.makedirs(os.path.join(self.dir, "TestResults"))
+        for i, outcome in enumerate(["Failed", "Passed"]):
+            with open(os.path.join(
+                    self.dir, "TestResults", f"r{i}.trx"), "w") as fh:
+                fh.write('<TestRun><Results><UnitTestResult '
+                         f'testName="Ns.Class.Flaky" outcome="{outcome}" '
+                         'duration="00:00:10"/></Results></TestRun>')
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertEqual(len(found), 2)
+        rows = flakeledger.analyse(found)
+        self.assertTrue(rows[0]["flaky"])
+        self.assertEqual(rows[0]["wasted_minutes_est"], 0.17)

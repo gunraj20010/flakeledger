@@ -31,6 +31,7 @@ Maven/Gradle reports already are JUnit and auto-detected):
 | Jest | add `['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]` to `reporters` |
 | Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` |
 | Cypress | `reporter: 'junit'`, `reporterOptions.mochaFile: 'results/junit-[hash].xml'` |
+| .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |
 
 That is the whole install. FlakeLedger auto-detects JUnit XML in the usual
 places (`test-results/`, `reports/`, `junit*.xml`, Maven/Gradle report
