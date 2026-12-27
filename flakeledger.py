@@ -280,9 +280,39 @@ def _parse_mocha(path):
         raise ValueError("not a Mocha JSON report")
     return out
 
+_RSPEC_STATUS = {"passed": "pass", "failed": "fail", "pending": "skip"}
+
+def _parse_rspec(path):
+    """RSpec native JSON (`rspec --format json --out test-results/rspec.json`):
+    {examples[{full_description, status passed/failed/pending, file_path,
+    run_time(seconds)}], summary}. Read as-is so Ruby/Rails teams need no
+    rspec_junit_formatter gem. Duplicate examples (retry gems re-emit the
+    example) are kept in order, so fail-then-pass stays flake signal.
+    Raises ValueError for JSON without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    examples = data.get("examples") if isinstance(data, dict) else None
+    if not isinstance(examples, list) or not isinstance(
+            data.get("summary"), dict):
+        raise ValueError("not an RSpec JSON report")
+    out = []
+    for t in examples:
+        if not isinstance(t, dict):
+            continue
+        status = _RSPEC_STATUS.get(str(t.get("status") or "").lower())
+        name = t.get("full_description") or t.get("description") or ""
+        if not status or not name:
+            continue
+        file_tail = _path_tail(t.get("file_path"))
+        tid = f"{file_tail}::{name}" if file_tail else str(name)
+        out.append((tid, status, _clean_seconds(t.get("run_time"))))
+    if not out and examples:
+        raise ValueError("not an RSpec JSON report")
+    return out
+
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
-                   _parse_mocha, _parse_go_json):
+                   _parse_mocha, _parse_rspec, _parse_go_json):
         try:
             return parser(path)
         except ValueError:
@@ -368,7 +398,8 @@ AUTODETECT_PATTERNS = (
     "**/*.ndjson",
     # Jest/Vitest/Playwright native JSON reporters, read as-is.
     "**/jest*.json", "**/vitest*.json", "**/playwright-results.json",
-    "**/mocha*.json",
+    "**/mocha*.json", "**/rspec*.json",
+    "spec/reports/**/*.json",
     "results.json",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
@@ -461,6 +492,8 @@ def no_results_report(unmatched, bad, attribution=True):
         "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
         "- Mocha: `mocha --reporter json > test-results/mocha.json` "
         "— read as-is, retries kept as flake signal",
+        "- RSpec: `rspec --format json --out test-results/rspec.json` "
+        "— read as-is, no rspec_junit_formatter gem needed",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "

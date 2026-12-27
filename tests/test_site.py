@@ -98,7 +98,7 @@ class TestSite(unittest.TestCase):
             text = (root / rel).read_text()
             self.assertNotIn("JUnit test results only", text, rel)
             self.assertNotIn("from JUnit results", text, rel)
-            for fmt in ("Jest", "Playwright", "Mocha"):
+            for fmt in ("Jest", "Playwright", "Mocha", "RSpec"):
                 self.assertIn(fmt, text, f"{rel} missing {fmt}")
 
     def test_internal_notes_are_gitignored(self):

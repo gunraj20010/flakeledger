@@ -996,3 +996,51 @@ class TestMochaJsonFormat(unittest.TestCase):
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
+
+class TestRSpecJsonFormat(unittest.TestCase):
+    """RSpec native JSON previously read as 'no results found' unless
+    rspec_junit_formatter was installed and configured."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_rspec_statuses_retry_duplicate_and_bad_values(self):
+        base = {"file_path": "./spec/models/user_spec.rb"}
+        path = self.write("test-results/rspec.json", json.dumps({
+            "version": "3.13.0",
+            "summary": {"example_count": 4, "failure_count": 1,
+                        "pending_count": 1},
+            "examples": [
+                {**base, "full_description": "User logs in",
+                 "status": "failed", "run_time": 0.5},
+                {**base, "full_description": "User logs in",
+                 "status": "passed", "run_time": 0.4},
+                {**base, "full_description": "User odd",
+                 "status": "passed", "run_time": "NaN"},
+                {**base, "full_description": "User later",
+                 "status": "pending", "run_time": 0}]}))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("models/user_spec.rb::User logs in", "fail", 0.5),
+            ("models/user_spec.rb::User logs in", "pass", 0.4),
+            ("models/user_spec.rb::User odd", "pass", 0.0),
+            ("models/user_spec.rb::User later", "skip", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_rspec_shaped_non_results_are_not_runs(self):
+        for name, body in [
+                ("test-results/rspec.json",
+                 '{"summary": {}, "examples": [{}]}'),
+                ("rspec.json", '{"examples": []}')]:
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)
