@@ -1,0 +1,48 @@
+name: Hosted pilot / API key request
+description: Get a free pilot API key for the hosted FlakeLedger dashboard
+title: "Hosted pilot: "
+labels: ["hosted-pilot"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Free pilot, no card. We reply on this issue with next steps and
+        issue a per-repo API key privately — never paste a secret, token
+        or API key into this public issue. The free Action works without
+        a key; the key only enables opt-in upload of the exact 9-field
+        payload previewed in your job summary.
+  - type: input
+    id: repo
+    attributes:
+      label: Repository (owner/name)
+      placeholder: "acme/api"
+    validations:
+      required: true
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Test runner emitting JUnit XML
+      options:
+        - pytest
+        - Jest
+        - Vitest
+        - Playwright
+        - Cypress
+        - Go (gotestsum)
+        - Maven / Gradle
+        - Other JUnit emitter
+    validations:
+      required: true
+  - type: input
+    id: volume
+    attributes:
+      label: Rough CI volume
+      description: "e.g. 40 runs/week, ~2,000 test results/week — rough is fine"
+      placeholder: "40 runs/week"
+  - type: checkboxes
+    id: preview
+    attributes:
+      label: Before uploading
+      options:
+        - label: I have seen (or will check) the payload preview in my job summary before setting upload to true
+          required: true

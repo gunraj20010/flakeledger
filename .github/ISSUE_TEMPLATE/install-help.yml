@@ -1,0 +1,47 @@
+name: Install help / bug
+description: The Action did not find results, report looks wrong, or something broke
+title: "Install help: "
+labels: ["install-help"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        FlakeLedger should never break your build over its own setup.
+        If it did, or the report is empty/wrong, tell us below — never
+        paste secrets or tokens into this public issue.
+  - type: dropdown
+    id: runner
+    attributes:
+      label: Test runner
+      options:
+        - pytest
+        - Jest
+        - Vitest
+        - Playwright
+        - Cypress
+        - Go (gotestsum)
+        - Maven / Gradle
+        - Other JUnit emitter
+    validations:
+      required: true
+  - type: textarea
+    id: snippet
+    attributes:
+      label: Your FlakeLedger step (and the JUnit-emit line)
+      render: yaml
+      placeholder: |
+        - uses: gunraj20010/flakeledger@v1
+          if: always()
+    validations:
+      required: true
+  - type: textarea
+    id: saw
+    attributes:
+      label: What the job summary / step log said
+      description: "Paste the FlakeLedger headline or summary excerpt (test names are fine; redact anything sensitive)"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead

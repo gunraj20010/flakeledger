@@ -48,6 +48,20 @@ class TestSite(unittest.TestCase):
             self.assertIn(needle, text, f"landing missing {needle}")
 
 
+    def test_hosted_pilot_path_exists(self):
+        # Hosted upload needs an API key; without a structured request
+        # path, interested pilots dead-end. Templates + CTA links on
+        # landing, README and the hosted root must stay in sync.
+        root = DOCS.parent
+        for name in ("hosted-pilot.yml", "install-help.yml", "config.yml"):
+            p = root / ".github" / "ISSUE_TEMPLATE" / name
+            self.assertTrue(p.exists(), f"missing issue template {name}")
+        pilot = (root / ".github/ISSUE_TEMPLATE/hosted-pilot.yml").read_text()
+        self.assertIn("never paste a secret", pilot)
+        for rel in ("docs/index.html", "README.md", "server.py"):
+            self.assertIn("template=hosted-pilot.yml",
+                          (root / rel).read_text(), f"{rel} missing pilot CTA")
+
     def test_every_install_snippet_runs_on_failure(self):
         # Without if: always() GitHub skips the step after a failing test
         # step — exactly the run FlakeLedger exists to report on.

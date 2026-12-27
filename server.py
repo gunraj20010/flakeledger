@@ -360,7 +360,9 @@ flakes surface from run 2.</p>
 <code>upload: "true"</code> and an API key to send the exact 9-field payload
 previewed in your job summary here, then read your ranked waste report at
 <code>/report/&lt;owner&gt;/&lt;repo&gt;</code>. Flat $19 / $49 / $99 per
-month by test results, never per committer.</p>
+month by test results, never per committer.
+<a href="https://github.com/gunraj20010/flakeledger/issues/new?template=hosted-pilot.yml">Request a free pilot API key</a>
+(no card; issued privately per repo).</p>
 <p><a href="https://gunraj20010.github.io/flakeledger/">Landing + pricing</a>
 · <a href="https://github.com/gunraj20010/flakeledger">GitHub</a>
 · <a href="/health">Health</a></p>

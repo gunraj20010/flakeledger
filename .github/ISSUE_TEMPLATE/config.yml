@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and paid-plan interest
+    url: https://github.com/gunraj20010/flakeledger/discussions
+    about: Ask anything, or tell us which paid plan / feature would make you switch
