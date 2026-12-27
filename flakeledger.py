@@ -77,6 +77,47 @@ def _dotnet_case(case):
         return None
     return (tid, status, secs) if status and tid else None
 
+_CTRF_STATUS = {"passed": "pass", "failed": "fail", "skipped": "skip",
+                "pending": "skip", "other": "skip"}
+
+def _parse_ctrf(path):
+    """CTRF (Common Test Report Format) JSON: Playwright/Jest/Vitest/
+    Cypress/pytest reporters emit ctrf-report.json with
+    results.tests[{name, suite, status, duration(ms), retries, flaky}].
+    Teams already producing it previously read as 'no results found'.
+    Raises ValueError for JSON that is not CTRF, so parseable_files
+    treats it as a non-result file rather than an empty run."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    tests = (data.get("results") or {}).get("tests") \
+        if isinstance(data, dict) else None
+    if not isinstance(tests, list):
+        raise ValueError("not a CTRF report")
+    out = []
+    for t in tests:
+        if not isinstance(t, dict):
+            continue
+        status = _CTRF_STATUS.get(str(t.get("status") or "").lower())
+        name = t.get("name") or ""
+        if not status or not name:
+            continue
+        suite = t.get("suite") or ""
+        if isinstance(suite, list):
+            suite = " > ".join(str(s) for s in suite if s)
+        tid = f"{suite}::{name}" if suite else str(name)
+        secs = _clean_seconds(t.get("duration")) / 1000.0
+        # A passed-after-retry test is the flake signal: emit each
+        # failed attempt before the final result, like Surefire reruns.
+        try:
+            retries = max(0, min(int(t.get("retries") or 0), 20))
+        except (TypeError, ValueError):
+            retries = 0
+        if status == "pass" and (retries or t.get("flaky")):
+            for _ in range(retries or 1):
+                out.append((tid, "fail", secs))
+        out.append((tid, status, secs))
+    return out
+
 def parse_run_list(path):
     """Return [(test_id, status, seconds), ...] in document order.
 
@@ -84,6 +125,8 @@ def parse_run_list(path):
     usually a retry (fail then pass) or a sharded/parameterised rerun —
     exactly the flake signal this tool exists to price. Collapsing to
     last-wins would erase it."""
+    if str(path).lower().endswith(".json"):
+        return _parse_ctrf(path)
     out = []
     root = ET.parse(path).getroot()
     for case in root.iter():
@@ -147,6 +190,8 @@ AUTODETECT_PATTERNS = (
     # .NET: dotnet test writes TRX (and NUnit/xUnit XML via loggers)
     # under TestResults/ by default.
     "TestResults/**/*.trx", "TestResults/**/*.xml", "**/*.trx",
+    # CTRF JSON reporters default to ctrf/ctrf-report.json.
+    "ctrf/**/*.json", "**/ctrf-report.json", "**/ctrf/*.json",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
 
@@ -229,6 +274,7 @@ def no_results_report(unmatched, bad, attribution=True):
         "outputName: 'junit.xml' }]` to `reporters` in the Jest config",
         "- Go: `gotestsum --junitfile test-results/junit.xml -- "
         "-count=1 ./...`",
+        "- CTRF: an existing `ctrf/ctrf-report.json` is read as-is",
         "- Cypress: `reporter: 'junit'` with "
         "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "

@@ -758,3 +758,65 @@ class TestDotNetFormats(unittest.TestCase):
         rows = flakeledger.analyse(found)
         self.assertTrue(rows[0]["flaky"])
         self.assertEqual(rows[0]["wasted_minutes_est"], 0.17)
+
+
+class TestCtrfFormat(unittest.TestCase):
+    """CTRF JSON (Playwright/Jest/Vitest/Cypress reporters) previously
+    read as 'no results found'."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_ctrf_basic_and_retry_flake(self):
+        path = self.write("ctrf/ctrf-report.json", json.dumps({"results": {
+            "tests": [
+                {"name": "flaky one", "suite": ["auth", "login"],
+                 "status": "passed", "duration": 2500, "retries": 2,
+                 "flaky": True},
+                {"name": "ok", "suite": "auth", "status": "passed",
+                 "duration": 500},
+                {"name": "broken", "status": "failed", "duration": 1000},
+                {"name": "off", "status": "skipped", "duration": 0},
+            ]}}))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("auth > login::flaky one", "fail", 2.5),
+            ("auth > login::flaky one", "fail", 2.5),
+            ("auth > login::flaky one", "pass", 2.5),
+            ("auth::ok", "pass", 0.5),
+            ("broken", "fail", 1.0),
+            ("off", "skip", 0.0)])
+
+    def test_ctrf_bad_values_degrade(self):
+        path = self.write("ctrf-report.json", json.dumps({"results": {
+            "tests": [
+                {"name": "x", "status": "passed", "duration": "NaN",
+                 "retries": "many"},
+                {"name": "", "status": "passed", "duration": 1},
+                {"name": "y", "status": "weird", "duration": 1},
+                "junk",
+            ]}}))
+        self.assertEqual(flakeledger.parse_run_list(path),
+                         [("x", "pass", 0.0)])
+
+    def test_non_ctrf_json_is_not_a_run(self):
+        path = self.write("ctrf/package.json", '{"name": "app"}')
+        good, bad = flakeledger.parseable_files([path])
+        self.assertEqual((good, bad), ([], [path]))
+
+    def test_ctrf_autodetect_and_analyse(self):
+        for i, status in enumerate(["failed", "passed"]):
+            self.write(f"ctrf/run{i}/ctrf-report.json", json.dumps(
+                {"results": {"tests": [
+                    {"name": "flaky", "status": status,
+                     "duration": 6000}]}}))
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertEqual(len(found), 2)
+        rows = flakeledger.analyse(found)
+        self.assertTrue(rows[0]["flaky"])

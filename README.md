@@ -32,6 +32,7 @@ Maven/Gradle reports already are JUnit and auto-detected):
 | Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` |
 | Cypress | `reporter: 'junit'`, `reporterOptions.mochaFile: 'results/junit-[hash].xml'` |
 | .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |
+| CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |
 
 That is the whole install. FlakeLedger auto-detects JUnit XML in the usual
 places (`test-results/`, `reports/`, `junit*.xml`, Maven/Gradle report
