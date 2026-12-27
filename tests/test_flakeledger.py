@@ -482,7 +482,8 @@ class TestHistoryStore(unittest.TestCase):
         for needle in ("pytest --junitxml=test-results/junit.xml",
                        "--outputFile.junit=test-results/junit.xml",
                        "gotestsum --junitfile test-results/junit.xml",
-                       "jest-junit", "junit-[hash].xml"):
+                       "jest --json --outputFile=test-results/jest.json",
+                       "junit-[hash].xml"):
             self.assertIn(needle, text)
 
     def test_unwritable_side_effects_never_break_build(self):
@@ -863,3 +864,80 @@ class TestGoJsonFormat(unittest.TestCase):
         path = self.write("test-results/data.json", '{"name": "app"}\n')
         good, bad = flakeledger.parseable_files([path])
         self.assertEqual((good, bad), ([], [path]))
+
+class TestJsNativeJsonFormats(unittest.TestCase):
+    """Jest/Vitest/Playwright native JSON previously read as
+    'no results found' unless a JUnit reporter was configured."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_jest_vitest_json_statuses_and_bad_values(self):
+        path = self.write("test-results/jest.json", json.dumps({
+            "numTotalTests": 4,
+            "testResults": [{
+                "name": "/home/runner/work/app/src/auth.test.ts",
+                "assertionResults": [
+                    {"fullName": "auth logs in", "status": "passed",
+                     "duration": 1500},
+                    {"fullName": "auth rejects", "status": "failed",
+                     "duration": 500},
+                    {"fullName": "auth later", "status": "pending",
+                     "duration": None},
+                    {"fullName": "auth odd", "status": "passed",
+                     "duration": "NaN"},
+                    {"fullName": "", "status": "passed", "duration": 1},
+                    {"fullName": "auth weird", "status": "unknown",
+                     "duration": 1},
+                    "junk",
+                ]}, "junk"]}))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("src/auth.test.ts::auth logs in", "pass", 1.5),
+            ("src/auth.test.ts::auth rejects", "fail", 0.5),
+            ("src/auth.test.ts::auth later", "skip", 0.0),
+            ("src/auth.test.ts::auth odd", "pass", 0.0)])
+
+    def test_playwright_json_retries_are_flake_signal(self):
+        path = self.write("test-results/playwright-results.json",
+                          json.dumps({"suites": [{
+                              "title": "auth.spec.ts",
+                              "suites": [{"title": "login", "specs": [{
+                                  "title": "logs in",
+                                  "file": "tests/auth.spec.ts",
+                                  "tests": [{
+                                      "projectName": "chromium",
+                                      "status": "flaky",
+                                      "results": [
+                                          {"status": "failed",
+                                           "duration": 2000, "retry": 0},
+                                          {"status": "passed",
+                                           "duration": 1000, "retry": 1},
+                                      ]}, {
+                                      "projectName": "firefox",
+                                      "status": "skipped", "results": [],
+                                  }]}]}]}]}))
+        rows = flakeledger.parse_run_list(path)
+        self.assertEqual(rows, [
+            ("tests/auth.spec.ts::chromium::logs in", "fail", 2.0),
+            ("tests/auth.spec.ts::chromium::logs in", "pass", 1.0),
+            ("tests/auth.spec.ts::firefox::logs in", "skip", 0.0)])
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertEqual(found, [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse(found)))
+
+    def test_js_shaped_non_results_are_not_runs(self):
+        for name, body in [
+                ("test-results/jest.json", '{"testResults": []}'),
+                ("results.json", '{"suites": [{"title": "x"}]}'),
+                ("test-results/data.json", '{"name": "app"}')]:
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)

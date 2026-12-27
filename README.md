@@ -26,9 +26,9 @@ Maven/Gradle reports already are JUnit and auto-detected):
 | Runner | One line |
 |---|---|
 | pytest | `pytest --junitxml=test-results/junit.xml` |
-| Vitest | `vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml` |
-| Playwright | `reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]` in config |
-| Jest | add `['jest-junit', { outputDirectory: 'test-results', outputName: 'junit.xml' }]` to `reporters` |
+| Vitest | `vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml` (or native `--reporter=json --outputFile=test-results/vitest.json` — read as-is) |
+| Playwright | `reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]` in config (or native `['json', { outputFile: 'test-results/playwright-results.json' }]` — retries read as flake signal) |
+| Jest | `jest --json --outputFile=test-results/jest.json` — read as-is, no extra dependency (or add `jest-junit` to `reporters`) |
 | Go | `gotestsum --junitfile test-results/junit.xml -- -count=1 ./...` (or `go test -json ./... > test-results/go-test.json` — read as-is) |
 | Cypress | `reporter: 'junit'`, `reporterOptions.mochaFile: 'results/junit-[hash].xml'` |
 | .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |

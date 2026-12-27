@@ -150,11 +150,103 @@ def _parse_go_json(path):
         raise ValueError("not a go test -json report")
     return out
 
+_JS_STATUS = {"passed": "pass", "failed": "fail", "pending": "skip",
+              "skipped": "skip", "todo": "skip", "disabled": "skip",
+              "timedout": "fail", "interrupted": "fail"}
+
+def _path_tail(name):
+    """Last two path components: distinguishes same-named test files in
+    different folders without putting an absolute CI path in the id."""
+    parts = [p for p in str(name or "").replace("\\", "/").split("/") if p]
+    return "/".join(parts[-2:])
+
+def _parse_jest_vitest(path):
+    """Jest/Vitest native JSON (`jest --json --outputFile=...`,
+    `vitest --reporter=json`): testResults[{name(file),
+    assertionResults[{fullName, status, duration(ms)}]}]. Read as-is so
+    JS teams need no jest-junit dependency or JUnit reporter config.
+    Raises ValueError for JSON without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    suites = data.get("testResults") if isinstance(data, dict) else None
+    if not isinstance(suites, list) or not any(
+            isinstance(s, dict) and isinstance(s.get("assertionResults"), list)
+            for s in suites):
+        raise ValueError("not a Jest/Vitest JSON report")
+    out = []
+    for suite in suites:
+        if not isinstance(suite, dict):
+            continue
+        file_tail = _path_tail(suite.get("name"))
+        for t in suite.get("assertionResults") or []:
+            if not isinstance(t, dict):
+                continue
+            status = _JS_STATUS.get(str(t.get("status") or "").lower())
+            name = t.get("fullName") or t.get("title") or ""
+            if not status or not name:
+                continue
+            tid = f"{file_tail}::{name}" if file_tail else str(name)
+            out.append((tid, status,
+                        _clean_seconds(t.get("duration")) / 1000.0))
+    return out
+
+def _parse_playwright(path):
+    """Playwright native JSON reporter: suites[].specs[].tests[]
+    .results[{status, duration(ms), retry}] — one entry per attempt, so
+    a retry-then-pass is kept as the flake signal it is. Read as-is so
+    Playwright teams need no JUnit reporter config. Raises ValueError
+    for JSON without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    suites = data.get("suites") if isinstance(data, dict) else None
+    if not isinstance(suites, list):
+        raise ValueError("not a Playwright JSON report")
+    out, saw_spec = [], False
+    stack = list(suites)
+    while stack:
+        suite = stack.pop()
+        if not isinstance(suite, dict):
+            continue
+        stack.extend(suite.get("suites") or [])
+        for spec in suite.get("specs") or []:
+            if not isinstance(spec, dict) or not isinstance(
+                    spec.get("tests"), list):
+                continue
+            saw_spec = True
+            file_tail = _path_tail(spec.get("file"))
+            title = spec.get("title") or ""
+            for test in spec["tests"]:
+                if not isinstance(test, dict):
+                    continue
+                project = test.get("projectName") or ""
+                tid = "::".join(p for p in (file_tail, project, title) if p)
+                if not tid:
+                    continue
+                results = [r for r in (test.get("results") or [])
+                           if isinstance(r, dict)]
+                if not results:
+                    if str(test.get("status") or "").lower() == "skipped":
+                        out.append((tid, "skip", 0.0))
+                    continue
+                for r in results:
+                    status = _JS_STATUS.get(
+                        str(r.get("status") or "").lower())
+                    if status:
+                        out.append((tid, status,
+                                    _clean_seconds(r.get("duration"))
+                                    / 1000.0))
+    if not saw_spec:
+        raise ValueError("not a Playwright JSON report")
+    return out
+
 def _parse_json_file(path):
-    try:
-        return _parse_ctrf(path)
-    except ValueError:
-        return _parse_go_json(path)
+    for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
+                   _parse_go_json):
+        try:
+            return parser(path)
+        except ValueError:
+            continue
+    raise ValueError("not a recognised test-results JSON report")
 
 def parse_run_list(path):
     """Return [(test_id, status, seconds), ...] in document order.
@@ -233,6 +325,9 @@ AUTODETECT_PATTERNS = (
     # Go: `go test -json > test-results/go-test.json` (NDJSON events).
     "test-results/**/*.json", "**/go-test*.json", "**/gotest*.json",
     "**/*.ndjson",
+    # Jest/Vitest/Playwright native JSON reporters, read as-is.
+    "**/jest*.json", "**/vitest*.json", "**/playwright-results.json",
+    "results.json",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
 
@@ -308,11 +403,14 @@ def no_results_report(unmatched, bad, attribution=True):
         "auto-detects `test-results/`:", "",
         "- pytest: `pytest --junitxml=test-results/junit.xml`",
         "- Vitest: `vitest run --reporter=default --reporter=junit "
-        "--outputFile.junit=test-results/junit.xml`",
+        "--outputFile.junit=test-results/junit.xml` (or native JSON "
+        "reporter to `test-results/vitest.json` — read as-is)",
         "- Playwright: `reporter: [['list'], ['junit', "
-        "{ outputFile: 'test-results/junit.xml' }]]` in the config",
-        "- Jest: add `['jest-junit', { outputDirectory: 'test-results', "
-        "outputName: 'junit.xml' }]` to `reporters` in the Jest config",
+        "{ outputFile: 'test-results/junit.xml' }]]` in the config "
+        "(or native JSON reporter to "
+        "`test-results/playwright-results.json` — read as-is)",
+        "- Jest: `jest --json --outputFile=test-results/jest.json` "
+        "— read as-is, no extra dependency",
         "- Go: `gotestsum --junitfile test-results/junit.xml -- "
         "-count=1 ./...` (or `go test -json ./... > "
         "test-results/go-test.json` — read as-is)",
