@@ -1,5 +1,5 @@
 name: FlakeLedger
-description: Price flaky tests in reruns + CI minutes: JUnit/Jest/Playwright/Mocha/RSpec/Cucumber/Flutter/TAP/Go/.NET/CTRF.
+description: Price flaky tests in reruns and CI minutes from JUnit/Jest/Playwright/Mocha/RSpec/Cucumber/Flutter/TAP/Go/CTRF.
 inputs:
   junit-glob:
     description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/TAP/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"
