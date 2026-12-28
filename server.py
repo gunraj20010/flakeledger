@@ -18,6 +18,8 @@ or logs cannot be smuggled in by accident):
   {"repo":"owner/name","run_id":"123","commit":"abc","branch":"main",
    "tests":[{"id":"pkg.Class::test_x","status":"pass|fail|skip","seconds":1.2}]}
 """
+import base64
+import binascii
 import datetime
 import hmac
 import html
@@ -99,6 +101,16 @@ def _presented_keys(headers):
     auth = headers.get("Authorization") or ""
     if auth.lower().startswith("bearer "):
         candidates.append(auth[7:].strip())
+    elif auth.lower().startswith("basic "):
+        # Browser path for /report/...: a pilot opening the report URL
+        # cannot set X-FlakeLedger-Api-Key, so the 401 challenges with
+        # WWW-Authenticate and the browser prompts -- username anything,
+        # password is the API key. Key stays out of the URL/history.
+        try:
+            decoded = base64.b64decode(auth[6:].strip(), validate=True).decode()
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            decoded = ""
+        candidates.append(decoded.partition(":")[2] or decoded)
     return [c for c in candidates if c]
 
 
@@ -378,7 +390,8 @@ flakes surface from run 2.</p>
 <p><strong>Hosted dashboard:</strong> opt in with
 <code>upload: "true"</code> and an API key to send the exact 9-field payload
 previewed in your job summary here, then read your ranked waste report at
-<code>/report/&lt;owner&gt;/&lt;repo&gt;</code>. Flat $19 / $49 / $99 per
+<code>/report/&lt;owner&gt;/&lt;repo&gt;</code> (your browser will prompt:
+username anything, password is your API key). Flat $19 / $49 / $99 per
 month by test results, never per committer.
 <a href="https://github.com/gunraj20010/flakeledger/issues/new?template=hosted-pilot.yml">Request a free pilot API key</a>
 (no card; issued privately per repo).</p>
@@ -404,17 +417,26 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _guard(self, repo=None):
-        """Rate limit + API-key auth (per-repo when repo known). True if allowed."""
+    def _guard(self, repo=None, challenge=False):
+        """Rate limit + API-key auth (per-repo when repo known). True if allowed.
+        challenge=True (browser report GET) adds a Basic-auth prompt so a
+        pilot can type their API key as the password instead of hitting a
+        bare 401 JSON dead end."""
         limited, retry = rate_limited(self.client_address[0])
         if limited:
             self._send(429, json.dumps({"error": "rate limit exceeded"}),
                        extra_headers={"Retry-After": retry})
             return False
         if repo is not None and not authorised(self.headers, repo):
+            extra = ({"WWW-Authenticate":
+                      'Basic realm="FlakeLedger report: username anything, '
+                      'password is your API key", charset="UTF-8"'}
+                     if challenge else None)
             self._send(401, json.dumps(
                 {"error": "bad or missing API key for this repo "
-                          "(X-FlakeLedger-Api-Key)"}))
+                          "(X-FlakeLedger-Api-Key header, or browser "
+                          "prompt: username anything, password = API key)"}),
+                extra_headers=extra)
             return False
         return True
 
@@ -428,7 +450,7 @@ class Handler(BaseHTTPRequestHandler):
             repo = unquote(u.path[len("/report/"):]).strip("/")
             if not REPO_RE.match(repo):
                 return self._send(400, json.dumps({"error": "repo must look like owner/name"}))
-            if not self._guard(repo):
+            if not self._guard(repo, challenge=True):
                 return
             d = report_data(repo)
             if parse_qs(u.query).get("format") == ["json"]:

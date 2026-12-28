@@ -151,7 +151,9 @@ comment is skipped with a warning — it never fails your build.
 Live at **https://flakeledger-production.up.railway.app/** — the Action's
 opt-in upload sends the exact 9-field payload previewed in your job summary
 to `POST /ingest` there (with your `api-key`), and your ranked report renders
-at `/report/<owner>/<repo>`. `server.py` is that ingest + dashboard
+at `/report/<owner>/<repo>` (your browser prompts for the key: username
+anything, password is your API key — it never goes in the URL).
+`server.py` is that ingest + dashboard
 (strict schema — source code/logs/secrets are rejected),
 `GET /report/<owner>/<name>` renders the ranked waste report (flaky tests by
 wasted minutes, waste total, quarantine candidates with expiry; `?format=json`
@@ -178,7 +180,8 @@ and `render.yaml` are included. Set `FLAKELEDGER_DB=/data/flakeledger.db`,
   the report; entries must be fixed or renewed with an owner by then.
 
 - `FLAKELEDGER_API_KEY` — when set, `/ingest` and `/report/...` require
-  `X-FlakeLedger-Api-Key: <key>` (or `Authorization: Bearer <key>`);
+  `X-FlakeLedger-Api-Key: <key>` (or `Authorization: Bearer <key>`, or
+  HTTP Basic with the key as password for browser report viewing);
   `/health` stays public. Legacy `FLAKELEDGER_INGEST_TOKEN` /
   `X-FlakeLedger-Token` still works. Comparisons are constant-time.
 - `FLAKELEDGER_RATE_LIMIT` (default 120) requests per

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests for server.py using SYNTHETIC data only (labelled; not real users)."""
-import json, os, sys, tempfile, threading, unittest, urllib.request, urllib.error
+import base64, json, os, sys, tempfile, threading, unittest, urllib.request, urllib.error
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import server
 from http.server import ThreadingHTTPServer
@@ -164,6 +164,40 @@ class TestHardening(unittest.TestCase):
                              headers=bearer)[0], 200)
         bad = {"X-FlakeLedger-Api-Key": "wrong"}
         self.assertEqual(req("GET", "/report/synthetic/demo", headers=bad)[0], 401)
+
+    def test_browser_basic_auth_report(self):
+        # A pilot opening /report/... in a browser cannot set the API-key
+        # header: the 401 must challenge (browser prompt, key as password,
+        # never in the URL) and Basic credentials must open the report.
+        server.API_KEY = "browser-key-123"
+        r = urllib.request.Request(BASE + "/report/synthetic/demo")
+        try:
+            urllib.request.urlopen(r); self.fail("expected 401")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, 401)
+            self.assertIn("Basic", e.headers.get("WWW-Authenticate") or "")
+            self.assertIn("password is your API key",
+                          e.headers.get("WWW-Authenticate") or "")
+        def basic(user, password):
+            token = base64.b64encode(f"{user}:{password}".encode()).decode()
+            return {"Authorization": f"Basic {token}"}
+        code, body = req("GET", "/report/synthetic/demo",
+                         headers=basic("anything", "browser-key-123"))
+        self.assertEqual(code, 200); self.assertIn("CI waste report", body)
+        self.assertEqual(req("GET", "/report/synthetic/demo?format=json",
+                             headers=basic("x", "browser-key-123"))[0], 200)
+        self.assertEqual(req("GET", "/report/synthetic/demo",
+                             headers=basic("x", "wrong"))[0], 401)
+        self.assertEqual(req("GET", "/report/synthetic/demo",
+                             headers={"Authorization": "Basic !!!"})[0], 401)
+        # Per-repo keys keep their scope over Basic too.
+        server.API_KEY = ""
+        server.REPO_KEYS = server.parse_repo_keys(
+            "synthetic/demo:demo-key, other/repo:other-key")
+        self.assertEqual(req("GET", "/report/synthetic/demo",
+                             headers=basic("x", "demo-key"))[0], 200)
+        self.assertEqual(req("GET", "/report/synthetic/demo",
+                             headers=basic("x", "other-key"))[0], 401)
 
     def test_legacy_ingest_token_still_works(self):
         server.INGEST_TOKEN = "legacy-token"
