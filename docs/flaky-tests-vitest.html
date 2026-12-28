@@ -12,7 +12,7 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"Why do Vitest tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: fake timers leaking between tests, un-awaited promises, shared module state under parallel workers, real network calls, and slower CI machines breaking timing assumptions."}},
 {"@type":"Question","name":"Does Vitest retry hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"Partly. A test that fails then passes on retry ends green in that run. Comparing outcomes across many runs still catches tests that sometimes fail outright, and the retry time is part of the cost."}}]}
 </script>
-<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-vitest.html">
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-vitest.html"><meta property="og:image" content="https://gunraj20010.github.io/flakeledger/assets/ph-1-waste-report.png"><meta name="twitter:card" content="summary_large_image">
 </head><body>
 <h1>Flaky Vitest tests in GitHub Actions: a field guide</h1>
 <p>Vitest suites flake in familiar ways: a fake timer that leaks into the

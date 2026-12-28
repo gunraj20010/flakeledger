@@ -12,7 +12,7 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"Do Cypress retries hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"They can. With retries enabled a test that fails then passes in the same run may be recorded only as a pass, so within-run flakiness is undercounted. Compare outcomes across runs, and treat a rising retry count as a flake signal in its own right."}},
 {"@type":"Question","name":"Why do Cypress tests pass locally but flake in CI?","acceptedAnswer":{"@type":"Answer","text":"Common causes: slower or busier runners breaking timing assumptions, shared backend state between specs, animations and network responses that settle at different speeds, and assertions that check the DOM before the app has finished rendering."}}]}
 </script>
-<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-cypress.html">
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-cypress.html"><meta property="og:image" content="https://gunraj20010.github.io/flakeledger/assets/ph-1-waste-report.png"><meta name="twitter:card" content="summary_large_image">
 </head><body>
 <h1>Flaky Cypress tests in GitHub Actions: a field guide</h1>
 <p>Cypress suites flake in familiar ways: an element that renders a beat

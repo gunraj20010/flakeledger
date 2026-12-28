@@ -20,6 +20,17 @@ class TestSite(unittest.TestCase):
             expected = BASE if p.name == "index.html" else BASE + p.name
             self.assertEqual(m.group(1), expected, p.name)
 
+    def test_every_page_has_social_share_image(self):
+        # No og:image meant every shared link (dev.to, PH, social)
+        # rendered as a bare text card. Point at a real shipped asset.
+        img = BASE + "assets/ph-1-waste-report.png"
+        self.assertTrue((DOCS / "assets/ph-1-waste-report.png").exists())
+        for p in self.pages():
+            text = p.read_text()
+            self.assertIn(f'<meta property="og:image" content="{img}">',
+                          text, f"{p.name} missing og:image")
+            self.assertIn('name="twitter:card"', text, p.name)
+
     def test_sitemap_covers_every_page(self):
         sitemap = (DOCS / "sitemap.xml").read_text()
         for p in self.pages():
