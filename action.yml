@@ -1,15 +1,15 @@
 name: FlakeLedger
-description: Rank flaky tests and wasted GitHub Actions minutes from JUnit or native Jest/Playwright/Mocha/RSpec/Go/.NET results. No source code or logs leave your repo.
+description: Rank flaky tests and wasted Actions minutes from JUnit or native Jest/Vitest/Playwright/Mocha/RSpec/Go/.NET/CTRF results.
 inputs:
   junit-glob:
-    description: "Glob of JUnit XML files, one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, junit*.xml, Maven/Gradle dirs)"
+    description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/Mocha/RSpec/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"
     required: false
     default: ""
   strict:
-    description: "Fail the step when no usable JUnit results are found (default false: warn in the job summary, never break the build)"
+    description: "Fail the step when no usable test results are found (default false: warn in the job summary, never break the build)"
     default: "false"
   history:
-    description: "Remember prior runs via your repo's Actions cache so one JUnit file per CI run still builds flake history (test results only, stays in your repo; set false to disable)"
+    description: "Remember prior runs via your repo's Actions cache so one result file per CI run still builds flake history (test results only, stays in your repo; set false to disable)"
     default: "true"
   minute-rate:
     description: USD per CI minute for the waste estimate
@@ -39,7 +39,7 @@ inputs:
     description: PR number for pr-comment (default taken from the event payload)
     default: ""
   history-file:
-    description: JSON history file for the verdict (analyse rows or payload records); default uses all junit files except the last
+    description: JSON history file for the verdict (analyse rows or payload records); default uses all result files except the last
     default: ""
   annotations:
     description: "Emit ::warning:: annotations for quarantine candidates so flaky tests show in the PR Checks tab (set false to disable)"

@@ -256,6 +256,20 @@ class TestGithubOutputs(unittest.TestCase):
                     "wasted-minutes-est", "wasted-usd-est"):
             self.assertIn(f"steps.flakeledger.outputs.{key}", yml)
 
+    def test_action_yml_marketplace_description_fits(self):
+        # GitHub Marketplace rejects action descriptions of 125+ chars;
+        # ours was 156, which could have blocked the founder publish click.
+        path = os.path.join(os.path.dirname(__file__), "..", "action.yml")
+        with open(path) as fh:
+            yml = fh.read()
+        desc = next(l.split("description:", 1)[1].strip()
+                    for l in yml.splitlines()
+                    if l.startswith("description:"))
+        self.assertLess(len(desc), 125)
+        for fmt in ("JUnit", "Jest", "Vitest", "Playwright", "Mocha",
+                    "RSpec", "Go", ".NET", "CTRF"):
+            self.assertIn(fmt, desc)
+
 
 class TestAnnotations(unittest.TestCase):
     def _rows(self, n_candidates=1):
