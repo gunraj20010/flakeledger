@@ -126,6 +126,21 @@ class TestSite(unittest.TestCase):
             self.assertNotIn("1-year history, quarantine workflow", text, rel)
             self.assertIn("hosted history", text, rel)
 
+    def test_no_stale_hosted_or_pricing_claims(self):
+        # Hosted dashboard is live on Railway, but comparison pages still
+        # said "no hosted dashboard yet" and README/guide footers led with
+        # $19 as if the Action were paywalled — contradicting the landing.
+        root = DOCS.parent
+        for rel in ("README.md", "docs/trunk-alternative.html",
+                    "docs/datadog-test-optimization-alternative.html"):
+            text = (root / rel).read_text()
+            self.assertNotIn("no hosted", text, rel)
+            self.assertNotIn("dashboard yet", text, rel)
+            self.assertIn("Free for public repos", text, rel)
+        for p in self.pages():
+            self.assertNotIn("Flat pricing $19/$49/$99", p.read_text(), p.name)
+            self.assertNotIn("JUnit test results only", p.read_text(), p.name)
+
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
         # `git add .` must never publish checkout/distribution strategy
