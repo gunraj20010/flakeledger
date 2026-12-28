@@ -1125,3 +1125,51 @@ class TestDartFlutterJsonFormat(unittest.TestCase):
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
+
+class TestTapFormat(unittest.TestCase):
+    """TAP (node:test/tape/AVA/Perl) previously read as 'no results
+    found' unless a TAP-to-JUnit converter was added."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_statuses_directives_duration_and_nesting(self):
+        body = (
+            "TAP version 13\n"
+            "# Subtest: login\n"
+            "    # Subtest: works\n"
+            "    ok 1 - works\n"
+            "    1..1\n"
+            "ok 1 - login\n"
+            "  ---\n  duration_ms: 1500\n  ...\n"
+            "not ok 2 - rejects bad password # flaky on CI\n"
+            "ok 2 - rejects bad password\n"
+            "ok 3 - later # SKIP not ready\n"
+            "not ok 4 - known bug # TODO fix upstream\n"
+            "ok 5\n"
+            "1..5\n")
+        path = self.write("test-results/results.tap", body)
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("login", "pass", 1.5),
+            ("rejects bad password", "fail", 0.0),
+            ("rejects bad password", "pass", 0.0),
+            ("later", "skip", 0.0),
+            ("known bug", "skip", 0.0),
+            ("test 5", "pass", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_tap_shaped_non_results_are_not_runs(self):
+        path = self.write("test-results/results.tap",
+                          "TAP version 13\n1..0\n# no tests\n")
+        good, bad = flakeledger.parseable_files([path])
+        self.assertEqual((good, bad), ([], [path]))

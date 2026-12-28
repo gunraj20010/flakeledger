@@ -11,7 +11,7 @@ exactly which tests are flaky, what each one costs in reruns and minutes,
 and quarantines them before they block the next merge.
 
 - Free open-source GitHub Action, runs inside your CI
-- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/RSpec/Flutter JSON, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
+- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/RSpec/Flutter JSON, TAP, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
 - Flat pricing by test results, never per committer: $19 / $49 / $99 per month
 - Deterministic statistics. No AI wrapper, no black box
 
@@ -36,6 +36,7 @@ runners' native JSON is read as-is — no extra dependency):
 | .NET | `dotnet test --logger:"trx;LogFileName=results.trx"` (TRX, NUnit and xUnit.net XML are read too) |
 | RSpec | `rspec --format json --out test-results/rspec.json` — read as-is, no `rspec_junit_formatter` gem |
 | Flutter/Dart | `flutter test --file-reporter json:test-results/flutter.json` — read as-is, retries kept as flake signal |
+| TAP | `node --test --test-reporter=tap > test-results/results.tap` (tape/AVA/Perl TAP too) — read as-is, no converter |
 | CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |
 
 That is the whole install. FlakeLedger auto-detects results in the usual

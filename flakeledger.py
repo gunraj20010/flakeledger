@@ -2,7 +2,7 @@
 """FlakeLedger: rank flaky tests and wasted CI minutes from JUnit XML runs.
 Runs inside customer CI. No source code, logs or secrets are read or sent.
 Deterministic statistics only; no AI."""
-import argparse, glob as globmod, hashlib, json, math, os, sys, urllib.error, urllib.request
+import argparse, glob as globmod, hashlib, json, math, os, re, sys, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 
@@ -369,6 +369,50 @@ def _parse_dart_json(path):
         raise ValueError("not a Dart/Flutter JSON report")
     return out
 
+_TAP_RESULT = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<ok>not ok|ok)\b[ \t]*(?P<num>\d+)?"
+    r"[ \t]*-?[ \t]*(?P<rest>.*?)[ \t]*$")
+_TAP_DURATION = re.compile(r"duration_ms:\s*([0-9.eE+-]+)")
+
+def _parse_tap(path):
+    """TAP (Test Anything Protocol): node:test `--test-reporter=tap`,
+    tape, AVA `--tap` and Perl `prove` all emit `ok`/`not ok` lines
+    with `# SKIP`/`# TODO` directives; node:test adds a YAML block
+    with duration_ms. Read as-is so those teams need no TAP-to-JUnit
+    converter. Nested subtests are indented and their parent result
+    repeats them, so only the shallowest indent level is counted —
+    counting both would double every nested test. Duplicate lines
+    (a retry re-emitted) are kept, so fail-then-pass stays flake
+    signal. Raises ValueError when no result lines are present."""
+    rows = []  # [indent, test_id, status, seconds]
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            line = line.rstrip("\r\n")
+            dur = _TAP_DURATION.search(line)
+            if dur and rows and line.lstrip().startswith("duration_ms"):
+                rows[-1][3] = _clean_seconds(dur.group(1)) / 1000.0
+                continue
+            m = _TAP_RESULT.match(line)
+            if not m:
+                continue
+            rest = m.group("rest") or ""
+            directive = ""
+            if "#" in rest:
+                rest, _, directive = rest.partition("#")
+                directive = directive.strip().upper()
+            name = rest.strip() or f"test {m.group('num') or len(rows) + 1}"
+            if directive.startswith(("SKIP", "TODO")):
+                status = "skip"
+            else:
+                status = "pass" if m.group("ok") == "ok" else "fail"
+            rows.append([len(m.group("indent").expandtabs(4)),
+                         name, status, 0.0])
+    if not rows:
+        raise ValueError("not a TAP report")
+    shallowest = min(r[0] for r in rows)
+    return [(name, status, secs) for indent, name, status, secs in rows
+            if indent == shallowest]
+
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
                    _parse_mocha, _parse_rspec, _parse_dart_json,
@@ -388,6 +432,8 @@ def parse_run_list(path):
     last-wins would erase it."""
     if str(path).lower().endswith((".json", ".ndjson", ".jsonl")):
         return _parse_json_file(path)
+    if str(path).lower().endswith(".tap"):
+        return _parse_tap(path)
     out = []
     root = ET.parse(path).getroot()
     for case in root.iter():
@@ -462,6 +508,8 @@ AUTODETECT_PATTERNS = (
     # Dart/Flutter: --file-reporter json:test-results/flutter.json.
     "**/flutter*.json", "**/dart-test*.json",
     "spec/reports/**/*.json",
+    # TAP: node:test/tape/AVA/Perl, e.g. test-results/results.tap.
+    "test-results/**/*.tap", "**/*.tap",
     "results.json",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
@@ -559,6 +607,9 @@ def no_results_report(unmatched, bad, attribution=True):
         "- Flutter/Dart: `flutter test --file-reporter "
         "json:test-results/flutter.json` — read as-is, retries kept "
         "as flake signal",
+        "- TAP (node:test/tape/AVA/Perl): `node --test "
+        "--test-reporter=tap > test-results/results.tap` — read "
+        "as-is",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "
