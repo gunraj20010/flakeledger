@@ -484,9 +484,70 @@ def _parse_tap(path):
     return [(name, status, secs) for indent, name, status, secs in rows
             if indent == shallowest]
 
+_CUCUMBER_STEP = {"passed": "pass", "failed": "fail", "skipped": "skip",
+                  "undefined": "skip", "pending": "skip",
+                  "ambiguous": "fail"}
+
+def _parse_cucumber(path):
+    """Cucumber JSON formatter (cucumber-jvm/-js/-ruby, --format
+    json:reports/cucumber.json): a list of features, each with
+    elements (scenarios) whose steps carry result{status,
+    duration(nanoseconds)}; before/after hooks carry results too.
+    Read as-is so BDD teams need no JUnit formatter plugin. A failed
+    hook fails the scenario even when every step was skipped;
+    undefined/pending steps make it a skip, never a clean pass;
+    background elements are not scenarios and are dropped.
+    Duplicate scenarios (rerun output) are kept in order, so
+    fail-then-pass stays flake signal. Raises ValueError for JSON
+    without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, list) or not any(
+            isinstance(f, dict) and isinstance(f.get("elements"), list)
+            for f in data):
+        raise ValueError("not a Cucumber JSON report")
+    out, saw_scenario = [], False
+    for feature in data:
+        if not isinstance(feature, dict):
+            continue
+        uri_tail = _path_tail(feature.get("uri"))
+        for el in feature.get("elements") or []:
+            if not isinstance(el, dict):
+                continue
+            if str(el.get("type") or "scenario").lower() == "background":
+                continue
+            name = el.get("name") or ""
+            if not name:
+                continue
+            saw_scenario = True
+            statuses, nanos = [], 0.0
+            for key in ("before", "steps", "after"):
+                for step in el.get(key) or []:
+                    result = step.get("result") if isinstance(
+                        step, dict) else None
+                    if not isinstance(result, dict):
+                        continue
+                    status = _CUCUMBER_STEP.get(
+                        str(result.get("status") or "").lower())
+                    if status:
+                        statuses.append(status)
+                    nanos += _clean_seconds(result.get("duration"))
+            if "fail" in statuses:
+                status = "fail"
+            elif statuses and all(st == "pass" for st in statuses):
+                status = "pass"
+            else:
+                status = "skip"
+            tid = f"{uri_tail}::{name}" if uri_tail else str(name)
+            out.append((tid, status, nanos / 1e9))
+    if not saw_scenario:
+        raise ValueError("not a Cucumber JSON report")
+    return out
+
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
                    _parse_mocha, _parse_mochawesome, _parse_rspec,
+                   _parse_cucumber,
                    _parse_dart_json,
                    _parse_go_json):
         try:
@@ -582,6 +643,8 @@ AUTODETECT_PATTERNS = (
     "mochawesome-report/**/*.json",
     # Dart/Flutter: --file-reporter json:test-results/flutter.json.
     "**/flutter*.json", "**/dart-test*.json",
+    # Cucumber: --format json:reports/cucumber.json (JVM/JS/Ruby).
+    "**/cucumber*.json", "target/cucumber-reports/**/*.json",
     "spec/reports/**/*.json",
     # TAP: node:test/tape/AVA/Perl, e.g. test-results/results.tap.
     "test-results/**/*.tap", "**/*.tap",
@@ -687,6 +750,8 @@ def no_results_report(unmatched, bad, attribution=True):
         "- TAP (node:test/tape/AVA/Perl): `node --test "
         "--test-reporter=tap > test-results/results.tap` — read "
         "as-is",
+        "- Cucumber: `--format json:reports/cucumber.json` — read "
+        "as-is, failed hooks fail the scenario",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "

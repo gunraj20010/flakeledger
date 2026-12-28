@@ -384,7 +384,7 @@ reruns, and quarantines them before they block the next merge.</p>
 <pre>- uses: gunraj20010/flakeledger@v1
   if: always()</pre>
 <p>That is the whole install. It reads test results only (JUnit XML or
-native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Flutter/TAP/Go/.NET/CTRF reports, auto-detected)
+native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/TAP/Go/.NET/CTRF reports, auto-detected)
 — no source code, logs or secrets leave your repo. History builds itself across runs;
 flakes surface from run 2.</p>
 <p><strong>Hosted dashboard:</strong> opt in with

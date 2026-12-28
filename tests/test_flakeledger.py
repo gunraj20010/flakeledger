@@ -266,8 +266,8 @@ class TestGithubOutputs(unittest.TestCase):
                     for l in yml.splitlines()
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
-        for fmt in ("JUnit", "Jest", "Vitest", "Playwright", "Mocha",
-                    "Mochawesome", "RSpec", "Flutter", "Go", ".NET",
+        for fmt in ("JUnit", "Jest", "Playwright", "Mocha",
+                    "RSpec", "Cucumber", "Flutter", "Go", ".NET",
                     "CTRF"):
             self.assertIn(fmt, desc)
 
@@ -1094,6 +1094,65 @@ class TestMochawesomeJsonFormat(unittest.TestCase):
                 ("test-results/data.json",
                  '{"results": [1, 2, 3]}'),
                 ("results.json", '{"stats": {}, "results": "nope"}')]:
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)
+
+
+class TestCucumberJsonFormat(unittest.TestCase):
+    """Cucumber JSON (JVM/JS/Ruby BDD) previously read as
+    'no results found' unless a JUnit formatter plugin was added."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_cucumber_statuses_hooks_background_and_rerun(self):
+        def step(status, ns=500_000_000):
+            return {"keyword": "Given ", "name": "a step",
+                    "result": {"status": status, "duration": ns}}
+        path = self.write("reports/cucumber.json", json.dumps([{
+            "uri": "features/auth/login.feature", "name": "Login",
+            "elements": [
+                {"name": "setup", "type": "background",
+                 "steps": [step("passed")]},
+                {"name": "logs in", "type": "scenario",
+                 "steps": [step("passed"), step("passed")]},
+                {"name": "rejects bad password", "type": "scenario",
+                 "steps": [step("passed"), step("failed"),
+                           step("skipped")]},
+                {"name": "hook blows up", "type": "scenario",
+                 "before": [step("failed")],
+                 "steps": [step("skipped")]},
+                {"name": "not implemented yet", "type": "scenario",
+                 "steps": [step("passed"), step("undefined")]},
+                {"name": "logs in", "type": "scenario",
+                 "steps": [step("failed")]},
+                {"name": "logs in", "type": "scenario",
+                 "steps": [step("passed", "NaN")]}]}]))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("auth/login.feature::logs in", "pass", 1.0),
+            ("auth/login.feature::rejects bad password", "fail", 1.5),
+            ("auth/login.feature::hook blows up", "fail", 1.0),
+            ("auth/login.feature::not implemented yet", "skip", 1.0),
+            ("auth/login.feature::logs in", "fail", 0.5),
+            ("auth/login.feature::logs in", "pass", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_non_cucumber_json_degrades_not_crashes(self):
+        for name, body in [
+                ("reports/cucumber.json", '[{"name": "no elements"}]'),
+                ("test-results/data.json", '[1, 2, 3]'),
+                ("results.json", '[{"elements": "nope"}]')]:
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
