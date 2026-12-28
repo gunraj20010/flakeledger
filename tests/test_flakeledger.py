@@ -267,7 +267,8 @@ class TestGithubOutputs(unittest.TestCase):
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
         for fmt in ("JUnit", "Jest", "Vitest", "Playwright", "Mocha",
-                    "RSpec", "Flutter", "Go", ".NET", "CTRF"):
+                    "Mochawesome", "RSpec", "Flutter", "Go", ".NET",
+                    "CTRF"):
             self.assertIn(fmt, desc)
 
 
@@ -1032,6 +1033,71 @@ class TestMochaJsonFormat(unittest.TestCase):
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
+
+class TestMochawesomeJsonFormat(unittest.TestCase):
+    """Mochawesome (Cypress's common JSON reporter) previously read as
+    'no results found' — worse, its list-shaped `results` crashed the
+    CTRF parser with AttributeError and sank the whole run."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_mochawesome_statuses_retries_hooks_and_bad_values(self):
+        path = self.write("cypress/reports/mochawesome.json", json.dumps({
+            "stats": {"suites": 1, "tests": 4, "passes": 2,
+                      "failures": 1, "pending": 1},
+            "results": [{
+                "fullFile": "/home/runner/work/app/cypress/e2e/auth.cy.js",
+                "suites": [{
+                    "title": "auth",
+                    "suites": [{"title": "nested", "suites": [],
+                                "tests": [
+                        {"title": "later", "fullTitle": "auth later",
+                         "state": "pending", "pending": True}]}],
+                    "tests": [
+                        {"title": "logs in",
+                         "fullTitle": "auth logs in", "duration": 2400,
+                         "state": "passed", "pass": True,
+                         "attempts": [{"state": "failed"},
+                                      {"state": "passed"}]},
+                        {"title": "rejects",
+                         "fullTitle": "auth rejects", "duration": 300,
+                         "state": "failed", "fail": True},
+                        {"title": "odd", "fullTitle": "auth odd",
+                         "duration": "NaN", "pass": True},
+                        {"title": "before each",
+                         "fullTitle": "auth before each",
+                         "state": "passed", "isHook": True}]}]}],
+            "meta": {"mocha": {"version": "10.0.0"}}}))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("e2e/auth.cy.js::auth logs in", "fail", 2.4),
+            ("e2e/auth.cy.js::auth logs in", "pass", 2.4),
+            ("e2e/auth.cy.js::auth rejects", "fail", 0.3),
+            ("e2e/auth.cy.js::auth odd", "pass", 0.0),
+            ("e2e/auth.cy.js::auth later", "skip", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_list_results_json_degrades_not_crashes(self):
+        for name, body in [
+                ("cypress/reports/mochawesome.json",
+                 '{"stats": {}, "results": [{"suites": []}]}'),
+                ("test-results/data.json",
+                 '{"results": [1, 2, 3]}'),
+                ("results.json", '{"stats": {}, "results": "nope"}')]:
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)
+
 
 class TestRSpecJsonFormat(unittest.TestCase):
     """RSpec native JSON previously read as 'no results found' unless

@@ -89,8 +89,8 @@ def _parse_ctrf(path):
     treats it as a non-result file rather than an empty run."""
     with open(path, encoding="utf-8") as fh:
         data = json.load(fh)
-    tests = (data.get("results") or {}).get("tests") \
-        if isinstance(data, dict) else None
+    results = data.get("results") if isinstance(data, dict) else None
+    tests = results.get("tests") if isinstance(results, dict) else None
     if not isinstance(tests, list):
         raise ValueError("not a CTRF report")
     out = []
@@ -280,6 +280,77 @@ def _parse_mocha(path):
         raise ValueError("not a Mocha JSON report")
     return out
 
+_MOCHAWESOME_STATUS = {"passed": "pass", "failed": "fail",
+                       "pending": "skip", "skipped": "skip"}
+
+def _parse_mochawesome(path):
+    """Mochawesome JSON (cypress-mochawesome-reporter / mocha
+    --reporter mochawesome): {stats, results[{fullFile, suites[{tests[
+    {fullTitle, duration(ms), state passed/failed/pending, attempts}],
+    suites[]}]}]}. Cypress's most common JSON reporter previously not
+    only read as 'no results found' — its list-shaped `results` crashed
+    the CTRF parser with AttributeError. Read as-is so Cypress teams
+    need no junit reporter swap. Cypress retry attempts are emitted
+    before the final result, so retry-pass stays the flake signal.
+    Raises ValueError for JSON without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    results = data.get("results") if isinstance(data, dict) else None
+    if not isinstance(results, list) or not isinstance(
+            data.get("stats"), dict):
+        raise ValueError("not a Mochawesome JSON report")
+    out, saw_suite = [], False
+
+    def emit(t, file_tail):
+        if not isinstance(t, dict) or t.get("isHook"):
+            return
+        status = _MOCHAWESOME_STATUS.get(
+            str(t.get("state") or "").lower())
+        if not status:
+            status = ("pass" if t.get("pass") else
+                      "fail" if t.get("fail") else
+                      "skip" if t.get("pending") or t.get("skipped")
+                      else None)
+        name = t.get("fullTitle") or t.get("title") or ""
+        if not status or not name:
+            return
+        tid = f"{file_tail}::{name}" if file_tail else str(name)
+        secs = _clean_seconds(t.get("duration")) / 1000.0
+        attempts = t.get("attempts")
+        if status != "skip" and isinstance(attempts, list) \
+                and len(attempts) > 1:
+            for a in attempts[:-1][:20]:
+                a_status = _MOCHAWESOME_STATUS.get(
+                    str(a.get("state") or "").lower()) \
+                    if isinstance(a, dict) else None
+                out.append((tid, a_status or "fail", secs))
+        out.append((tid, status, secs))
+
+    def walk(suite, file_tail):
+        nonlocal saw_suite
+        if not isinstance(suite, dict):
+            return
+        if isinstance(suite.get("tests"), list):
+            saw_suite = True
+            for t in suite["tests"]:
+                emit(t, file_tail)
+        for child in suite.get("suites") or []:
+            walk(child, file_tail)
+
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        file_tail = _path_tail(result.get("fullFile")
+                               or result.get("file"))
+        for t in result.get("tests") or []:
+            saw_suite = True
+            emit(t, file_tail)
+        for suite in result.get("suites") or []:
+            walk(suite, file_tail)
+    if not saw_suite:
+        raise ValueError("not a Mochawesome JSON report")
+    return out
+
 _RSPEC_STATUS = {"passed": "pass", "failed": "fail", "pending": "skip"}
 
 def _parse_rspec(path):
@@ -415,7 +486,8 @@ def _parse_tap(path):
 
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
-                   _parse_mocha, _parse_rspec, _parse_dart_json,
+                   _parse_mocha, _parse_mochawesome, _parse_rspec,
+                   _parse_dart_json,
                    _parse_go_json):
         try:
             return parser(path)
@@ -505,6 +577,9 @@ AUTODETECT_PATTERNS = (
     # Jest/Vitest/Playwright native JSON reporters, read as-is.
     "**/jest*.json", "**/vitest*.json", "**/playwright-results.json",
     "**/mocha*.json", "**/rspec*.json",
+    # Mochawesome: cypress-mochawesome-reporter writes cypress/reports/.
+    "**/mochawesome*.json", "cypress/reports/**/*.json",
+    "mochawesome-report/**/*.json",
     # Dart/Flutter: --file-reporter json:test-results/flutter.json.
     "**/flutter*.json", "**/dart-test*.json",
     "spec/reports/**/*.json",
@@ -599,7 +674,9 @@ def no_results_report(unmatched, bad, attribution=True):
         "test-results/go-test.json` — read as-is)",
         "- CTRF: an existing `ctrf/ctrf-report.json` is read as-is",
         "- Cypress: `reporter: 'junit'` with "
-        "`reporterOptions.mochaFile: 'results/junit-[hash].xml'`",
+        "`reporterOptions.mochaFile: 'results/junit-[hash].xml'` "
+        "(or an existing Mochawesome JSON report in `cypress/reports/` "
+        "— read as-is, retries kept as flake signal)",
         "- Mocha: `mocha --reporter json > test-results/mocha.json` "
         "— read as-is, retries kept as flake signal",
         "- RSpec: `rspec --format json --out test-results/rspec.json` "
