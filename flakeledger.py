@@ -77,6 +77,42 @@ def _dotnet_case(case):
         return None
     return (tid, status, secs) if status and tid else None
 
+_TESTNG_STATUS = {"PASS": "pass", "FAIL": "fail", "SKIP": "skip"}
+
+def _testng_cases(root):
+    """[(test_id, status, seconds)] for TestNG's testng-results.xml.
+
+    TestNG (the default Java QA runner) writes its own schema, no
+    <testcase> anywhere, so a TestNG install read its results as
+    "no results found". Config methods (is-config) are setup/teardown,
+    not tests. A retried attempt is recorded as SKIP retried="true"
+    before the final attempt — that is a failed attempt, exactly the
+    flake signal, so it is emitted as a fail, not a skip."""
+    out = []
+    for cls in root.iter():
+        if _local(cls.tag) != "class":
+            continue
+        cname = cls.get("name") or ""
+        for m in cls:
+            if _local(m.tag) != "test-method" or m.get("is-config") == "true":
+                continue
+            status = _TESTNG_STATUS.get((m.get("status") or "").upper())
+            name = m.get("name") or ""
+            if not status or not name:
+                continue
+            if m.get("retried") == "true":
+                status = "fail"
+            params = []
+            for node in m.iter():
+                if _local(node.tag) == "value" and node.text:
+                    params.append(node.text.strip())
+            tid = f"{cname}::{name}"
+            if params:
+                tid += "(" + ", ".join(params)[:120] + ")"
+            secs = _clean_seconds(m.get("duration-ms")) / 1000.0
+            out.append((tid, status, secs))
+    return out
+
 _CTRF_STATUS = {"passed": "pass", "failed": "fail", "skipped": "skip",
                 "pending": "skip", "other": "skip"}
 
@@ -569,6 +605,8 @@ def parse_run_list(path):
         return _parse_tap(path)
     out = []
     root = ET.parse(path).getroot()
+    if _local(root.tag) == "testng-results":
+        return _testng_cases(root)
     for case in root.iter():
         dotnet = _dotnet_case(case)
         if dotnet:
@@ -625,6 +663,8 @@ AUTODETECT_PATTERNS = (
     # RSpec (spec/reports, tmp/rspec), PHPUnit/Playwright/Cypress results
     # dirs, and generic CI artifact drops.
     "spec/reports/**/*.xml", "tmp/rspec/**/*.xml", "results/**/*.xml",
+    # TestNG default output dir + its results file anywhere.
+    "test-output/**/testng-results.xml", "**/testng-results.xml",
     "artifacts/**/*.xml", "cypress/results/**/*.xml",
     "**/test-results/**/*.xml",
     # .NET: dotnet test writes TRX (and NUnit/xUnit XML via loggers)

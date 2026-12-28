@@ -1320,3 +1320,51 @@ class TestTapFormat(unittest.TestCase):
                           "TAP version 13\n1..0\n# no tests\n")
         good, bad = flakeledger.parseable_files([path])
         self.assertEqual((good, bad), ([], [path]))
+
+
+class TestTestNGFormat(unittest.TestCase):
+    """TestNG testng-results.xml has no <testcase>; a TestNG install
+    previously read its own results as 'no results found'."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_testng_statuses_config_retry_and_params(self):
+        path = self.write("test-output/testng-results.xml", """<?xml version="1.0"?>
+<testng-results total="6" passed="2" failed="1" skipped="3">
+ <suite name="Suite"><test name="Test">
+  <class name="com.acme.LoginTest">
+   <test-method name="setUp" status="PASS" duration-ms="40" is-config="true"/>
+   <test-method name="logsIn" status="SKIP" duration-ms="900" retried="true"/>
+   <test-method name="logsIn" status="PASS" duration-ms="1200"/>
+   <test-method name="rejectsBad" status="FAIL" duration-ms="300"/>
+   <test-method name="notReady" status="SKIP" duration-ms="0"/>
+   <test-method name="parameterised" status="PASS" duration-ms="NaN">
+     <params><param index="0"><value>alice</value></param></params>
+   </test-method>
+  </class>
+ </test></suite>
+</testng-results>""")
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("com.acme.LoginTest::logsIn", "fail", 0.9),
+            ("com.acme.LoginTest::logsIn", "pass", 1.2),
+            ("com.acme.LoginTest::rejectsBad", "fail", 0.3),
+            ("com.acme.LoginTest::notReady", "skip", 0.0),
+            ("com.acme.LoginTest::parameterised(alice)", "pass", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_testng_suite_definition_is_not_a_run(self):
+        path = self.write("test-output/testng-failed.xml",
+                          '<suite name="Failed"><test name="t"/></suite>')
+        good, bad = flakeledger.parseable_files([path])
+        self.assertEqual((good, bad), ([], [path]))
