@@ -267,10 +267,68 @@ class TestGithubOutputs(unittest.TestCase):
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
         for fmt in ("JUnit", "Jest", "Playwright", "Mocha",
-                    "RSpec", "Cucumber", "Flutter", "Go", ".NET",
+                    "RSpec", "Cucumber", "Flutter", "Allure", "Go", ".NET",
                     "CTRF"):
             self.assertIn(fmt, desc)
 
+
+
+class TestAllureFormat(unittest.TestCase):
+    """Allure allure-results/*-result.json (one file per test)
+    previously read as 'no results found'."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_allure_statuses_params_duration_and_retry(self):
+        base = {"historyId": "h1", "testCaseId": "t1",
+                "fullName": "com.acme.LoginTest.logsIn",
+                "name": "logsIn", "stage": "finished"}
+        fail = self.write("allure-results/a-result.json", json.dumps(
+            {**base, "uuid": "a", "status": "failed",
+             "start": 1000, "stop": 2500,
+             "parameters": [{"name": "user", "value": "alice"}]}))
+        ok = self.write("allure-results/b-result.json", json.dumps(
+            {**base, "uuid": "b", "status": "passed",
+             "start": 3000, "stop": 4200,
+             "parameters": [{"name": "user", "value": "alice"}]}))
+        broken = self.write("allure-results/c-result.json", json.dumps(
+            {**base, "uuid": "c", "status": "broken",
+             "fullName": "com.acme.LoginTest.setUp",
+             "start": "bad", "stop": None}))
+        skipped = self.write("allure-results/d-result.json", json.dumps(
+            {**base, "uuid": "d", "status": "skipped",
+             "fullName": "com.acme.LoginTest.notReady",
+             "start": 5000, "stop": 4000}))
+        self.assertEqual(flakeledger.parse_run_list(fail),
+                         [("com.acme.LoginTest.logsIn(alice)", "fail", 1.5)])
+        self.assertEqual(flakeledger.parse_run_list(broken),
+                         [("com.acme.LoginTest.setUp", "fail", 0.0)])
+        self.assertEqual(flakeledger.parse_run_list(skipped),
+                         [("com.acme.LoginTest.notReady", "skip", 0.0)])
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertEqual(sorted(found),
+                         sorted([fail, ok, broken, skipped]))
+        rows = flakeledger.analyse(found)
+        self.assertTrue(any(r["flaky"] and "logsIn" in r["test"]
+                            for r in rows))
+
+    def test_non_allure_json_degrades_not_crashes(self):
+        for name, body in (
+                ("allure-results/x-result.json",
+                 '{"name": "t", "status": "passed"}'),
+                ("allure-results/y-result.json",
+                 '{"fullName": "t", "status": "weird"}')):
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]))
 
 class TestAnnotations(unittest.TestCase):
     def _rows(self, n_candidates=1):

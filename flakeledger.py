@@ -580,10 +580,46 @@ def _parse_cucumber(path):
         raise ValueError("not a Cucumber JSON report")
     return out
 
+_ALLURE_STATUS = {"passed": "pass", "failed": "fail", "broken": "fail",
+                  "skipped": "skip", "unknown": "skip"}
+
+def _parse_allure(path):
+    """Allure results (allure-results/<uuid>-result.json, one file per
+    test; Java/Python/JS QA suites): status passed/failed/broken/
+    skipped, start/stop epoch ms, fullName + parameters identify the
+    case. Read as-is so Allure teams need no JUnit side-output.
+    'broken' is a fail (error in test/fixture, not an assertion) and
+    'unknown' is never a clean pass. Retries are separate result
+    files with the same identity, so fail-then-pass across files in
+    one run stays flake signal. Raises ValueError for JSON without
+    the Allure shape (a bare {name,status} object is not enough)."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError("not an Allure result")
+    status = _ALLURE_STATUS.get(str(data.get("status") or "").lower())
+    name = data.get("fullName") or data.get("name") or ""
+    markers = ("historyId", "testCaseId", "fullName")
+    if not status or not name or not any(data.get(k) for k in markers):
+        raise ValueError("not an Allure result")
+    params = []
+    for param in data.get("parameters") or []:
+        if isinstance(param, dict) and param.get("value") is not None:
+            params.append(str(param["value"]))
+    tid = str(name)
+    if params:
+        tid += "(" + ", ".join(params)[:120] + ")"
+    try:
+        secs = (float(data["stop"]) - float(data["start"])) / 1000.0
+    except (KeyError, TypeError, ValueError):
+        secs = 0.0
+    return [(tid, status, _clean_seconds(secs))]
+
+
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
                    _parse_mocha, _parse_mochawesome, _parse_rspec,
-                   _parse_cucumber,
+                   _parse_cucumber, _parse_allure,
                    _parse_dart_json,
                    _parse_go_json):
         try:
@@ -686,6 +722,8 @@ AUTODETECT_PATTERNS = (
     # Cucumber: --format json:reports/cucumber.json (JVM/JS/Ruby).
     "**/cucumber*.json", "target/cucumber-reports/**/*.json",
     "spec/reports/**/*.json",
+    # Allure: one *-result.json per test in allure-results/.
+    "**/allure-results/*-result.json",
     # TAP: node:test/tape/AVA/Perl, e.g. test-results/results.tap.
     "test-results/**/*.tap", "**/*.tap",
     "results.json",
@@ -695,7 +733,7 @@ _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
 def _usable(path):
     return os.path.isfile(path) and not (_SKIP_DIRS & set(path.split(os.sep)))
 
-def autodetect_junit_files(root=".", limit=200):
+def autodetect_junit_files(root=".", limit=5000):
     """Find JUnit XML in common locations, oldest first (by mtime).
     Bounded: at most `limit` newest files; vendored/.git trees skipped."""
     found = set()
