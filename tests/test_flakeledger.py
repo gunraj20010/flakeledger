@@ -266,8 +266,8 @@ class TestGithubOutputs(unittest.TestCase):
                     for l in yml.splitlines()
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
-        for fmt in ("JUnit", "Jest", "Playwright", "Mocha",
-                    "RSpec", "Cucumber", "Flutter", "TestNG", "Allure",
+        for fmt in ("JUnit", "Jest", "Playwright", "pytest", "Mocha",
+                    "RSpec", "Cucumber", "TAP", "TestNG", "Allure",
                     "Robot", "Go", ".NET", "CTRF"):
             self.assertIn(fmt, desc)
 
@@ -395,6 +395,75 @@ class TestRobotFormat(unittest.TestCase):
                            "<status status='PASS'/></suite></robot>")
         good, bad = flakeledger.parseable_files([empty])
         self.assertEqual((good, bad), ([], [empty]))
+
+class TestPytestJsonFormat(unittest.TestCase):
+    """pytest --json-report (.report.json) previously read as no results."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_pytest_outcomes_stage_durations_and_rerun(self):
+        def stage(outcome, secs):
+            return {"outcome": outcome, "duration": secs}
+        report = {
+            "created": 1.0, "duration": 9.0, "exitcode": 1,
+            "summary": {"passed": 2, "failed": 1, "error": 1,
+                        "skipped": 1, "xfailed": 1, "total": 7,
+                        "collected": 7},
+            "collectors": [{"nodeid": "tests/test_login.py",
+                            "outcome": "passed", "result": []}],
+            "tests": [
+                {"nodeid": "tests/test_login.py::test_ok[alice]",
+                 "outcome": "rerun", "setup": stage("passed", 0.1),
+                 "call": stage("failed", 1.9)},
+                {"nodeid": "tests/test_login.py::test_ok[alice]",
+                 "outcome": "passed", "setup": stage("passed", 0.1),
+                 "call": stage("passed", 1.4),
+                 "teardown": stage("passed", 0.0)},
+                {"nodeid": "tests/test_login.py::test_bad",
+                 "outcome": "failed", "call": stage("failed", 0.5)},
+                {"nodeid": "tests/test_login.py::test_fixture",
+                 "outcome": "error", "setup": stage("failed", 0.2)},
+                {"nodeid": "tests/test_login.py::test_skip",
+                 "outcome": "skipped", "setup": stage("skipped", 0.0)},
+                {"nodeid": "tests/test_login.py::test_known",
+                 "outcome": "xfailed", "call": stage("skipped", 0.3)},
+                {"nodeid": "tests/test_login.py::test_surprise",
+                 "outcome": "xpassed", "call": stage("passed", "bad")},
+            ]}
+        path = self.write(".report.json", json.dumps(report))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("tests/test_login.py::test_ok[alice]", "fail", 2.0),
+            ("tests/test_login.py::test_ok[alice]", "pass", 1.5),
+            ("tests/test_login.py::test_bad", "fail", 0.5),
+            ("tests/test_login.py::test_fixture", "fail", 0.2),
+            ("tests/test_login.py::test_skip", "skip", 0.0),
+            ("tests/test_login.py::test_known", "skip", 0.3),
+            ("tests/test_login.py::test_surprise", "pass", 0.0)])
+        self.assertIn(path, flakeledger.autodetect_junit_files(self.dir))
+        rows = flakeledger.analyse([path])
+        self.assertTrue(any(r["flaky"] and "test_ok" in r["test"]
+                            for r in rows))
+
+    def test_summary_only_and_non_pytest_json_degrade(self):
+        for name, body in (
+                (".report.json",
+                 '{"summary": {"passed": 3, "total": 3}}'),
+                ("pytest-report.json",
+                 '{"tests": [{"name": "t", "status": "passed"}]}'),
+                ("test-results/report.json",
+                 '{"summary": {}, "tests": [{"nodeid": "t",'
+                 ' "outcome": "weird"}]}')):
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)
 
 class TestAnnotations(unittest.TestCase):
     def _rows(self, n_candidates=1):

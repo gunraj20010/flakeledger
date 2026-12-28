@@ -667,9 +667,48 @@ def _parse_allure(path):
         secs = 0.0
     return [(tid, status, _clean_seconds(secs))]
 
+_PYTEST_STATUS = {"passed": "pass", "failed": "fail", "error": "fail",
+                  "skipped": "skip", "xfailed": "skip", "xpassed": "pass",
+                  "rerun": "fail"}
+
+def _parse_pytest_json(path):
+    """pytest-json-report (`pytest --json-report`, default .report.json):
+    tests[{nodeid, outcome, setup/call/teardown{duration, outcome}}].
+    Python teams already emitting it for other tooling previously read
+    as 'no results found'. nodeid identifies the case (parameterisation
+    included); duration is the sum of stage durations in seconds.
+    'error' (fixture/setup/teardown) is a fail, 'xfailed' is a skip
+    (expected failure is not flake signal), 'xpassed' is a pass, and a
+    'rerun' entry (pytest-rerunfailures) is a failed attempt kept in
+    order before the final result. Collectors are not tests and are
+    ignored. Raises ValueError for JSON without that shape, so a
+    summary-only report (--json-report-summary, no tests) degrades to
+    the no-results guidance instead of an empty run."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    tests = data.get("tests") if isinstance(data, dict) else None
+    if not isinstance(tests, list) or not isinstance(
+            data.get("summary"), dict):
+        raise ValueError("not a pytest-json-report report")
+    out = []
+    for t in tests:
+        if not isinstance(t, dict):
+            continue
+        status = _PYTEST_STATUS.get(str(t.get("outcome") or "").lower())
+        nodeid = t.get("nodeid") or ""
+        if not status or not nodeid:
+            continue
+        secs = sum(_clean_seconds((t.get(stage) or {}).get("duration"))
+                   for stage in ("setup", "call", "teardown")
+                   if isinstance(t.get(stage), dict))
+        out.append((str(nodeid), status, _clean_seconds(secs)))
+    if not out:
+        raise ValueError("not a pytest-json-report report")
+    return out
+
 
 def _parse_json_file(path):
-    for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
+    for parser in (_parse_pytest_json, _parse_ctrf, _parse_jest_vitest, _parse_playwright,
                    _parse_mocha, _parse_mochawesome, _parse_rspec,
                    _parse_cucumber, _parse_allure,
                    _parse_dart_json,
@@ -781,6 +820,8 @@ AUTODETECT_PATTERNS = (
     "spec/reports/**/*.json",
     # Allure: one *-result.json per test in allure-results/.
     "**/allure-results/*-result.json",
+    # pytest-json-report: --json-report writes .report.json by default.
+    ".report.json", "**/.report.json", "**/pytest-report.json",
     # TAP: node:test/tape/AVA/Perl, e.g. test-results/results.tap.
     "test-results/**/*.tap", "**/*.tap",
     "results.json",
@@ -857,7 +898,8 @@ def no_results_report(unmatched, bad, attribution=True):
         "Most runners do not emit results until you ask. Copy the line "
         "for yours into the test step, then re-run — FlakeLedger "
         "auto-detects `test-results/`:", "",
-        "- pytest: `pytest --junitxml=test-results/junit.xml`",
+        "- pytest: `pytest --junitxml=test-results/junit.xml` "
+        "(or an existing `--json-report` `.report.json` — read as-is)",
         "- Vitest: `vitest run --reporter=default --reporter=junit "
         "--outputFile.junit=test-results/junit.xml` (or native JSON "
         "reporter to `test-results/vitest.json` — read as-is)",

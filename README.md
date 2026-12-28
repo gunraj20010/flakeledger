@@ -11,7 +11,7 @@ exactly which tests are flaky, what each one costs in reruns and minutes,
 and quarantines them before they block the next merge.
 
 - Free open-source GitHub Action, runs inside your CI
-- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/Allure JSON, TAP, TestNG/Robot Framework XML, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
+- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/Allure/pytest JSON, TAP, TestNG/Robot Framework XML, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
 - Flat pricing by test results, never per committer: $19 / $49 / $99 per month
 - Deterministic statistics. No AI wrapper, no black box
 
@@ -26,7 +26,7 @@ runners' native JSON is read as-is — no extra dependency):
 
 | Runner | One line |
 |---|---|
-| pytest | `pytest --junitxml=test-results/junit.xml` |
+| pytest | `pytest --junitxml=test-results/junit.xml` (or existing `--json-report` `.report.json` — read as-is, reruns kept as flake signal) |
 | Vitest | `vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml` (or native `--reporter=json --outputFile=test-results/vitest.json` — read as-is) |
 | Playwright | `reporter: [['list'], ['junit', { outputFile: 'test-results/junit.xml' }]]` in config (or native `['json', { outputFile: 'test-results/playwright-results.json' }]` — retries read as flake signal) |
 | Jest | `jest --json --outputFile=test-results/jest.json` — read as-is, no extra dependency (or add `jest-junit` to `reporters`) |

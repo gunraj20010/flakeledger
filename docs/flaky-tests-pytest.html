@@ -99,6 +99,9 @@ without deleting them</a>. Jest or Playwright too? See
 <h3>How do I get JUnit XML out of pytest?</h3>
 <p><code>pytest --junitxml=test-results/junit.xml</code> — built in, no
 plugin. Keep one file per run.</p>
+<p>Already emitting <code>pytest --json-report</code>? The default
+<code>.report.json</code> is read as-is too — error counts as fail,
+xfailed as skip, rerun attempts keep the flake signal.</p>
 <h3>Why do tests pass locally but flake in CI?</h3>
 <p>Order dependence, shared state, real-time waits, unmocked network,
 and xdist parallelism on slower runners.</p>
