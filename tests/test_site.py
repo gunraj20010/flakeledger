@@ -113,6 +113,19 @@ class TestSite(unittest.TestCase):
             for fmt in ("Jest", "Playwright", "Mocha", "RSpec", "Flutter", "TAP"):
                 self.assertIn(fmt, text, f"{rel} missing {fmt}")
 
+    def test_pricing_shows_free_tier_and_does_not_gate_free_features(self):
+        # Pricing started at $19 and listed PR comments / quarantine
+        # workflow as paid features, but both ship free in the Action —
+        # a visitor would read the free product as paywalled.
+        root = DOCS.parent
+        for rel in ("docs/index.html", "site/index.html"):
+            text = (root / rel).read_text()
+            self.assertIn("$0", text, rel)
+            self.assertIn("Public repos, forever", text, rel)
+            self.assertNotIn("90-day history, PR comments", text, rel)
+            self.assertNotIn("1-year history, quarantine workflow", text, rel)
+            self.assertIn("hosted history", text, rel)
+
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
         # `git add .` must never publish checkout/distribution strategy

@@ -53,7 +53,7 @@ code{font:13px var(--mono);color:#fff;word-break:break-all}
 .muted{color:var(--mut);font-size:14px}
 .feat{list-style:none;padding:0;margin:6vh 0 0;display:grid;grid-template-columns:1fr 1fr;gap:5vh 6vw;color:var(--mut)}
 .feat strong{color:#fff;display:block;margin-bottom:6px;font-size:16px}
-.price{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line)}
+.price{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:1px solid var(--line)}
 .pcard{padding:36px 24px 0 0}.pcard.hot .big{color:var(--acc)}
 .big{font-size:3rem;font-weight:800;letter-spacing:-.04em;line-height:1}.big small{font-size:14px;color:var(--mut);font-weight:500}
 .pcard p{color:var(--mut);font-size:14px}
@@ -117,10 +117,12 @@ pytest, Vitest, Playwright, Mocha, Mochawesome, RSpec, Cucumber, Flutter, TAP, T
 <section class="rv" id="pricing">
 <h2><span class="n">02</span>Flat pricing.<br>Never per committer.</h2>
 <div class="price">
-<div class="pcard"><div class="big">$19<small>/mo</small></div><p>5 private repos, 30-day history</p></div>
-<div class="pcard hot"><div class="big">$49<small>/mo</small></div><p>25 repos, 90-day history, PR comments</p></div>
-<div class="pcard"><div class="big">$99<small>/mo</small></div><p>Unlimited repos, 1-year history, quarantine workflow</p></div>
+<div class="pcard"><div class="big">$0</div><p>Public repos, forever. Full Action: waste report, PR verdict comment, quarantine list — no account</p></div>
+<div class="pcard"><div class="big">$19<small>/mo</small></div><p>5 private repos, 30-day hosted history</p></div>
+<div class="pcard hot"><div class="big">$49<small>/mo</small></div><p>25 repos, 90-day hosted history and waste report</p></div>
+<div class="pcard"><div class="big">$99<small>/mo</small></div><p>Unlimited repos, 1-year hosted history, quarantine expiry tracking</p></div>
 </div>
+<p class="muted" style="margin-top:4vh;max-width:42em">Paid plans buy hosted history across runs — the Action itself, including the PR verdict, is free and open source. Founding pilots are free while we have zero users; no card, no sales call.</p>
 <p class="muted" style="margin-top:6vh;max-width:42em">Hosted dashboard live at <a href="https://flakeledger-production.up.railway.app/">flakeledger-production.up.railway.app</a>. <strong style="color:#fff">Free pilot:</strong> <a href="https://github.com/gunraj20010/flakeledger/issues/new?template=hosted-pilot.yml">request a pilot API key</a> (no card; never paste a secret into the public issue). Stuck? <a href="https://github.com/gunraj20010/flakeledger/issues/new?template=install-help.yml">Install help</a> · <a href="https://github.com/gunraj20010/flakeledger/discussions">Discussions</a></p>
 </section>
 
