@@ -268,7 +268,7 @@ class TestGithubOutputs(unittest.TestCase):
         self.assertLess(len(desc), 125)
         for fmt in ("JUnit", "Jest", "Playwright", "pytest", "Mocha",
                     "RSpec", "Cucumber", "TAP", "TestNG", "Allure",
-                    "Robot", "Go", ".NET", "CTRF"):
+                    "Robot", "Newman", "Go", ".NET", "CTRF"):
             self.assertIn(fmt, desc)
 
 
@@ -464,6 +464,74 @@ class TestPytestJsonFormat(unittest.TestCase):
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
+
+class TestNewmanFormat(unittest.TestCase):
+    """Newman/Postman JSON previously read as no results."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_executions_assertions_errors_and_iterations(self):
+        def execution(name, iteration, assertions, ms, error=None):
+            e = {"cursor": {"iteration": iteration},
+                 "item": {"name": name},
+                 "assertions": assertions,
+                 "response": {"code": 200, "responseTime": ms}}
+            if error:
+                e["requestError"] = error
+            return e
+        report = {
+            "collection": {"info": {"name": "Checkout API"}},
+            "run": {"stats": {"assertions": {"total": 5}},
+                    "executions": [
+                        execution("GET cart", 0,
+                                  [{"assertion": "200 OK"}], 250),
+                        execution("POST pay", 0,
+                                  [{"assertion": "200 OK",
+                                    "error": {"name": "AssertionError"}}],
+                                  1500),
+                        execution("GET cart", 1,
+                                  [{"assertion": "200 OK"}], "bad"),
+                        execution("POST pay", 1, [], 0,
+                                  error={"code": "ECONNRESET"}),
+                        execution("GET legacy", 1,
+                                  [{"assertion": "old",
+                                    "skipped": True}], 10),
+                    ]}}
+        path = self.write("test-results/newman.json", json.dumps(report))
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Checkout API::GET cart[0]", "pass", 0.25),
+            ("Checkout API::POST pay[0]", "fail", 1.5),
+            ("Checkout API::GET cart[1]", "pass", 0.0),
+            ("Checkout API::POST pay[1]", "fail", 0.0),
+            ("Checkout API::GET legacy[1]", "skip", 0.01)])
+        self.assertIn(path, flakeledger.autodetect_junit_files(self.dir))
+
+    def test_non_newman_json_degrades_and_junit_dirs_autodetect(self):
+        for name, body in (
+                ("test-results/newman.json",
+                 '{"run": {"executions": []}, "collection": {}}'),
+                ("test-results/report.json",
+                 '{"run": {"executions": [{"item": {"name": "x"}}]}}')):
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)
+        junit = ('<testsuite><testcase classname="A" name="t" '
+                 'time="1"/></testsuite>')
+        for name in ("bazel-testlogs/pkg/test.xml",
+                     "target/test-reports/TEST-A.xml",
+                     "tests_output/TEST-A.xml"):
+            path = self.write(name, junit)
+            self.assertIn(path,
+                          flakeledger.autodetect_junit_files(self.dir),
+                          name)
 
 class TestAnnotations(unittest.TestCase):
     def _rows(self, n_candidates=1):

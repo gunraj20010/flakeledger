@@ -1,8 +1,8 @@
 name: FlakeLedger
-description: Price flakes in reruns+minutes from JUnit/Jest/Playwright/pytest/Mocha/RSpec/Cucumber/TAP/TestNG/Allure/Robot/Go/.NET/CTRF.
+description: Flake reruns+minutes from JUnit/Jest/Playwright/pytest/Mocha/RSpec/Cucumber/TAP/TestNG/Allure/Robot/Newman/Go/.NET/CTRF.
 inputs:
   junit-glob:
-    description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/pytest/Mocha/Mochawesome/RSpec/Cucumber/Flutter/TestNG/TAP/Allure/Robot/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"
+    description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/pytest/Mocha/Mochawesome/RSpec/Cucumber/Flutter/TestNG/TAP/Allure/Robot/Newman/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"
     required: false
     default: ""
   strict:

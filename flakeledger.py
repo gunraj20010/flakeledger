@@ -707,8 +707,64 @@ def _parse_pytest_json(path):
     return out
 
 
+def _parse_newman(path):
+    """Newman/Postman JSON reporter (newman run --reporters json):
+    run.executions[{item{name}, assertions[{assertion, error, skipped}],
+    response{responseTime ms}, requestError, cursor{iteration}}].
+    API suites are a classic flake source (timing/network), and teams
+    already emitting this for other tooling previously read as 'no
+    results found'. The request is the rerun unit, so one entry per
+    execution: fail when the request errored or any assertion errored,
+    skip when every assertion was skipped, else pass. Data-driven
+    iterations are distinct cases, so when a run iterates, the
+    iteration index distinguishes them instead of manufacturing a
+    pass+fail flake out of different data rows. Raises ValueError for
+    JSON without that shape."""
+    with open(path, encoding="utf-8") as fh:
+        data = json.load(fh)
+    run = data.get("run") if isinstance(data, dict) else None
+    executions = run.get("executions") if isinstance(run, dict) else None
+    if not isinstance(executions, list) or not executions or not (
+            isinstance(data.get("collection"), dict)
+            or isinstance(run.get("stats"), dict)):
+        raise ValueError("not a Newman JSON report")
+    collection = ((data.get("collection") or {}).get("info") or {}).get("name")
+    iterations = [e["cursor"]["iteration"] for e in executions
+                  if isinstance(e, dict)
+                  and isinstance(e.get("cursor"), dict)
+                  and isinstance(e["cursor"].get("iteration"), int)]
+    multi = bool(iterations) and max(iterations) > 0
+    out = []
+    for e in executions:
+        if not isinstance(e, dict):
+            continue
+        name = (e.get("item") or {}).get("name") if isinstance(
+            e.get("item"), dict) else None
+        if not name:
+            continue
+        assertions = [a for a in e.get("assertions") or []
+                      if isinstance(a, dict)]
+        if e.get("requestError") or any(a.get("error") for a in assertions):
+            status = "fail"
+        elif assertions and all(a.get("skipped") for a in assertions):
+            status = "skip"
+        else:
+            status = "pass"
+        response = e.get("response") if isinstance(
+            e.get("response"), dict) else {}
+        secs = _clean_seconds(response.get("responseTime")) / 1000.0
+        tid = f"{collection}::{name}" if collection else str(name)
+        if multi and isinstance(e.get("cursor"), dict) and isinstance(
+                e["cursor"].get("iteration"), int):
+            tid += f"[{e['cursor']['iteration']}]"
+        out.append((tid, status, _clean_seconds(secs)))
+    if not out:
+        raise ValueError("not a Newman JSON report")
+    return out
+
+
 def _parse_json_file(path):
-    for parser in (_parse_pytest_json, _parse_ctrf, _parse_jest_vitest, _parse_playwright,
+    for parser in (_parse_newman, _parse_pytest_json, _parse_ctrf, _parse_jest_vitest, _parse_playwright,
                    _parse_mocha, _parse_mochawesome, _parse_rspec,
                    _parse_cucumber, _parse_allure,
                    _parse_dart_json,
@@ -824,6 +880,12 @@ AUTODETECT_PATTERNS = (
     ".report.json", "**/.report.json", "**/pytest-report.json",
     # TAP: node:test/tape/AVA/Perl, e.g. test-results/results.tap.
     "test-results/**/*.tap", "**/*.tap",
+    # Newman/Postman JSON reporter output.
+    "**/newman*.json", "newman/**/*.json",
+    # Bazel (bazel-testlogs/<target>/test.xml), sbt/Scala
+    # (target/test-reports) and Nightwatch (tests_output) JUnit XML.
+    "bazel-testlogs/**/test.xml", "**/test-reports/*.xml",
+    "tests_output/**/*.xml",
     "results.json",
 )
 _SKIP_DIRS = {".git", "node_modules", "vendor", ".venv", "__pycache__"}
@@ -932,6 +994,9 @@ def no_results_report(unmatched, bad, attribution=True):
         "- Robot Framework: nothing to change — `output.xml` (or "
         "`results/output.xml` with `--outputdir results`) is read "
         "as-is, keyword steps are not counted as tests",
+        "- Newman/Postman: `newman run collection.json --reporters "
+        "json --reporter-json-export test-results/newman.json` — "
+        "read as-is, request errors and failed assertions are fails",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "
