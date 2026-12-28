@@ -268,7 +268,7 @@ class TestGithubOutputs(unittest.TestCase):
         self.assertLess(len(desc), 125)
         for fmt in ("JUnit", "Jest", "Playwright", "pytest", "Mocha",
                     "RSpec", "Cucumber", "TAP", "TestNG", "Allure",
-                    "Robot", "Newman", "Go", ".NET", "CTRF"):
+                    "Robot", "Newman", "TeamCity", "CTRF"):
             self.assertIn(fmt, desc)
 
 
@@ -532,6 +532,53 @@ class TestNewmanFormat(unittest.TestCase):
             self.assertIn(path,
                           flakeledger.autodetect_junit_files(self.dir),
                           name)
+
+class TestTeamCityFormat(unittest.TestCase):
+    """TeamCity service messages previously read as no results."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_suites_flows_escapes_retry_and_crash(self):
+        log = "\n".join([
+            "PHPUnit 11 by Sebastian Bergmann",
+            "##teamcity[testSuiteStarted name='Checkout' flowId='1']",
+            "##teamcity[testStarted name='testPays' flowId='1']",
+            "##teamcity[testFailed name='testPays' message='nope' flowId='1']",
+            "##teamcity[testFinished name='testPays' duration='1500' flowId='1']",
+            "##teamcity[testStarted name='testPays' flowId='1']",
+            "##teamcity[testFinished name='testPays' duration='900' flowId='1']",
+            "##teamcity[testSuiteStarted name='Other' flowId='2']",
+            "##teamcity[testStarted name='it|'s |[fast|]' flowId='2']",
+            "##teamcity[testIgnored name='it|'s |[fast|]' flowId='2']",
+            "##teamcity[testFinished name='it|'s |[fast|]' duration='bad' flowId='2']",
+            "##teamcity[testSuiteFinished name='Other' flowId='2']",
+            "##teamcity[testStarted name='testCrashes' flowId='1']",
+            "##teamcity[testFailed name='testCrashes' flowId='1']",
+            "##teamcity[testSuiteFinished name='Checkout' flowId='1']",
+        ])
+        path = self.write("test-results/teamcity.txt", log)
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Checkout::testPays", "fail", 1.5),
+            ("Checkout::testPays", "pass", 0.9),
+            ("Other::it's [fast]", "skip", 0.0),
+            ("Checkout::testCrashes", "fail", 0.0)])
+        self.assertIn(path, flakeledger.autodetect_junit_files(self.dir))
+
+    def test_plain_log_degrades(self):
+        path = self.write("test-results/teamcity.log",
+                          "all good\n##teamcity[buildStatisticValue "
+                          "key='x' value='1']\n")
+        good, bad = flakeledger.parseable_files([path])
+        self.assertEqual((good, bad), ([], [path]))
+
 
 class TestAnnotations(unittest.TestCase):
     def _rows(self, n_candidates=1):

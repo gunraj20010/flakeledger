@@ -763,6 +763,85 @@ def _parse_newman(path):
     return out
 
 
+_TC_ESCAPES = {"|": "|", "'": "'", "n": "\n", "r": "\r",
+               "[": "[", "]": "]", "x": None}
+
+def _tc_unescape(value):
+    out, i = [], 0
+    while i < len(value):
+        if value[i] == "|" and i + 1 < len(value):
+            nxt = value[i + 1]
+            if nxt == "x" and i + 5 < len(value) + 1 and len(value) >= i + 6:
+                try:
+                    out.append(chr(int(value[i + 2:i + 6], 16)))
+                    i += 6
+                    continue
+                except ValueError:
+                    pass
+            out.append(_TC_ESCAPES.get(nxt, nxt))
+            i += 2
+        else:
+            out.append(value[i]); i += 1
+    return "".join(out)
+
+_TC_MSG = re.compile(
+    r"##teamcity\[(\w+)((?:\s+\w+='(?:[^'|]|\|.)*')*)\s*\]")
+_TC_ATTR = re.compile(r"(\w+)='((?:[^'|]|\|.)*)'")
+
+def _parse_teamcity(path):
+    """TeamCity service messages (##teamcity[testStarted ...]): the
+    native output of PHPUnit --teamcity, Jest/IntelliJ TeamCity
+    reporters and many JVM/JS runners on TeamCity or saved from CI
+    logs. No JUnit file exists, so those installs read as 'no results
+    found'. Suite stack is per flowId (parallel flows interleave);
+    testFailed/testIgnored mark the open test, testFinished carries
+    duration in ms and emits it. A failed/ignored test with no finish
+    (crashed runner) is still emitted at EOF. Retried tests repeat
+    the whole sequence and are kept as flake signal. Raises
+    ValueError when no test messages are present, so a plain log
+    file degrades instead of reading as an empty run."""
+    suites, open_tests, out = {}, {}, []
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        text = fh.read()
+    for msg, attr_text in _TC_MSG.findall(text):
+        attrs = {k: _tc_unescape(v)
+                 for k, v in _TC_ATTR.findall(attr_text)}
+        name = attrs.get("name") or ""
+        flow = attrs.get("flowId") or ""
+        if msg == "testSuiteStarted" and name:
+            suites.setdefault(flow, []).append(name)
+        elif msg == "testSuiteFinished" and suites.get(flow):
+            if name in suites[flow]:
+                while suites[flow] and suites[flow].pop() != name:
+                    pass
+            else:
+                suites[flow].pop()
+        elif msg == "testStarted" and name:
+            tid = "::".join(suites.get(flow, []) + [name])
+            open_tests[(flow, name)] = [tid, "pass"]
+        elif msg in ("testFailed", "testIgnored") and name:
+            status = "fail" if msg == "testFailed" else "skip"
+            entry = open_tests.get((flow, name))
+            if entry is None:
+                tid = "::".join(suites.get(flow, []) + [name])
+                entry = open_tests[(flow, name)] = [tid, status]
+            elif status == "fail" or entry[1] == "pass":
+                entry[1] = status
+        elif msg == "testFinished" and name:
+            entry = open_tests.pop((flow, name), None)
+            tid = entry[0] if entry else "::".join(
+                suites.get(flow, []) + [name])
+            status = entry[1] if entry else "pass"
+            secs = _clean_seconds(attrs.get("duration")) / 1000.0
+            out.append((tid, status, _clean_seconds(secs)))
+    for tid, status in open_tests.values():
+        if status != "pass":
+            out.append((tid, status, 0.0))
+    if not out:
+        raise ValueError("not a TeamCity service-message report")
+    return out
+
+
 def _parse_json_file(path):
     for parser in (_parse_newman, _parse_pytest_json, _parse_ctrf, _parse_jest_vitest, _parse_playwright,
                    _parse_mocha, _parse_mochawesome, _parse_rspec,
@@ -786,6 +865,8 @@ def parse_run_list(path):
         return _parse_json_file(path)
     if str(path).lower().endswith(".tap"):
         return _parse_tap(path)
+    if str(path).lower().endswith((".txt", ".log", ".teamcity")):
+        return _parse_teamcity(path)
     out = []
     root = ET.parse(path).getroot()
     if _local(root.tag) == "testng-results":
@@ -882,6 +963,9 @@ AUTODETECT_PATTERNS = (
     "test-results/**/*.tap", "**/*.tap",
     # Newman/Postman JSON reporter output.
     "**/newman*.json", "newman/**/*.json",
+    # TeamCity service messages saved from CI logs.
+    "**/teamcity*.txt", "**/teamcity*.log",
+    "test-results/**/*.teamcity",
     # Bazel (bazel-testlogs/<target>/test.xml), sbt/Scala
     # (target/test-reports) and Nightwatch (tests_output) JUnit XML.
     "bazel-testlogs/**/test.xml", "**/test-reports/*.xml",
@@ -997,6 +1081,9 @@ def no_results_report(unmatched, bad, attribution=True):
         "- Newman/Postman: `newman run collection.json --reporters "
         "json --reporter-json-export test-results/newman.json` — "
         "read as-is, request errors and failed assertions are fails",
+        "- TeamCity: save the service-message log as "
+        "`test-results/teamcity.txt` (e.g. PHPUnit `--teamcity`) — "
+        "read as-is, retries kept as flake signal",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "

@@ -11,7 +11,7 @@ exactly which tests are flaky, what each one costs in reruns and minutes,
 and quarantines them before they block the next merge.
 
 - Free open-source GitHub Action, runs inside your CI
-- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/Allure/pytest/Newman JSON, TAP, TestNG/Robot Framework XML, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
+- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/Allure/pytest/Newman JSON, TeamCity service messages, TAP, TestNG/Robot Framework XML, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
 - Flat pricing by test results, never per committer: $19 / $49 / $99 per month
 - Deterministic statistics. No AI wrapper, no black box
 
@@ -42,6 +42,7 @@ runners' native JSON is read as-is — no extra dependency):
 | Allure | Nothing to change — `allure-results/*-result.json` is read as-is, broken counts as fail, retries keep flake signal |
 | Robot Framework | Nothing to change — `output.xml` / `results/output.xml` is read as-is, keyword steps are not counted as tests, merged reruns keep flake signal |
 | Newman/Postman | `newman run collection.json --reporters json --reporter-json-export test-results/newman.json` — read as-is, request errors and failed assertions are fails, data iterations stay distinct cases |
+| TeamCity | Save the service-message log as `test-results/teamcity.txt` (e.g. PHPUnit `--teamcity`, Jest/IntelliJ TeamCity reporters) — read as-is, retries kept as flake signal |
 | Bazel/sbt/Nightwatch | Nothing to change — `bazel-testlogs/**/test.xml`, `target/test-reports/*.xml` and `tests_output/*.xml` JUnit reports are auto-detected |
 | CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |
 
