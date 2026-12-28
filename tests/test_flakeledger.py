@@ -267,8 +267,8 @@ class TestGithubOutputs(unittest.TestCase):
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
         for fmt in ("JUnit", "Jest", "Playwright", "Mocha",
-                    "RSpec", "Cucumber", "Flutter", "Allure", "Go", ".NET",
-                    "CTRF"):
+                    "RSpec", "Cucumber", "Flutter", "TestNG", "Allure",
+                    "Robot", "Go", ".NET", "CTRF"):
             self.assertIn(fmt, desc)
 
 
@@ -329,6 +329,72 @@ class TestAllureFormat(unittest.TestCase):
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]))
+
+class TestRobotFormat(unittest.TestCase):
+    """Robot Framework output.xml previously read as 'no results'."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_robot_statuses_suite_path_and_steps_ignored(self):
+        path = self.write("results/output.xml", """<?xml version="1.0"?>
+<robot generator="Robot 7.2" schemaversion="4">
+ <suite id="s1" name="Tests">
+  <suite id="s1-s1" name="Login">
+   <test id="s1-s1-t1" name="Valid Login">
+    <kw name="Input Text" owner="Browser">
+     <status status="PASS" start="2026-12-28T10:00:00" elapsed="0.4"/>
+    </kw>
+    <status status="FAIL" start="2026-12-28T10:00:00" elapsed="2.5"/>
+   </test>
+   <test id="s1-s1-t2" name="Valid Login">
+    <status status="PASS" start="2026-12-28T10:00:03" elapsed="1.5"/>
+   </test>
+   <test id="s1-s1-t3" name="Not Ready">
+    <status status="SKIP" start="2026-12-28T10:00:05" elapsed="0"/>
+   </test>
+   <status status="FAIL" start="2026-12-28T10:00:00" elapsed="4.0"/>
+  </suite>
+  <status status="FAIL" start="2026-12-28T10:00:00" elapsed="4.0"/>
+ </suite>
+ <statistics><total><stat pass="1" fail="1" skip="1">All Tests</stat>
+ </total></statistics>
+</robot>""")
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Tests::Login::Valid Login", "fail", 2.5),
+            ("Tests::Login::Valid Login", "pass", 1.5),
+            ("Tests::Login::Not Ready", "skip", 0.0)])
+        found = flakeledger.autodetect_junit_files(self.dir)
+        self.assertIn(path, found)
+        rows = flakeledger.analyse(found)
+        self.assertTrue(any(r["flaky"] and "Valid Login" in r["test"]
+                            for r in rows))
+
+    def test_robot_old_format_duration_and_bad_values_degrade(self):
+        path = self.write("output.xml", """<robot>
+ <suite name="Old">
+  <test name="Legacy"><status status="PASS"
+   starttime="20261228 10:00:00.000" endtime="20261228 10:00:03.250"/>
+  </test>
+  <test name="Broken"><status status="FAIL" elapsed="NaN"/></test>
+  <test name="NoStatus"></test>
+ </suite></robot>""")
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("Old::Legacy", "pass", 3.25),
+            ("Old::Broken", "fail", 0.0)])
+        self.assertIn(path, flakeledger.autodetect_junit_files(self.dir))
+        empty = self.write("results/output.xml",
+                           "<robot><suite name='E'>"
+                           "<status status='PASS'/></suite></robot>")
+        good, bad = flakeledger.parseable_files([empty])
+        self.assertEqual((good, bad), ([], [empty]))
 
 class TestAnnotations(unittest.TestCase):
     def _rows(self, n_candidates=1):

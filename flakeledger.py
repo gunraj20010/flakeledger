@@ -5,6 +5,7 @@ Deterministic statistics only; no AI."""
 import argparse, glob as globmod, hashlib, json, math, os, re, sys, urllib.error, urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
+from datetime import datetime
 
 def _local(tag):
     """Tag name without any XML namespace ({ns}testcase -> testcase).
@@ -111,6 +112,57 @@ def _testng_cases(root):
                 tid += "(" + ", ".join(params)[:120] + ")"
             secs = _clean_seconds(m.get("duration-ms")) / 1000.0
             out.append((tid, status, secs))
+    return out
+
+_ROBOT_STATUS = {"PASS": "pass", "FAIL": "fail", "SKIP": "skip",
+                 "NOT RUN": "skip", "NOT_RUN": "skip"}
+
+def _robot_cases(root):
+    """[(test_id, status, seconds)] for Robot Framework output.xml.
+
+    Robot (widely used for flaky UI/acceptance suites) writes its own
+    schema: nested <suite> elements holding <test> elements whose
+    direct <status> child carries PASS/FAIL/SKIP and elapsed seconds
+    (older versions: starttime/endtime). Keyword <kw> statuses inside
+    a test are steps, not tests, and suite statuses would double-count
+    — only the test's own status counts. The suite path identifies the
+    case, so same-named tests in different suites stay distinct, and
+    merged rerun output (rebot --merge) keeps duplicate attempts as
+    flake signal."""
+    out = []
+
+    def walk(suite, path):
+        name = suite.get("name") or ""
+        here = path + [name] if name else path
+        for child in suite:
+            tag = _local(child.tag)
+            if tag == "suite":
+                walk(child, here)
+            elif tag == "test":
+                tname = child.get("name") or ""
+                status_el = next((c for c in child
+                                  if _local(c.tag) == "status"), None)
+                if not tname or status_el is None:
+                    continue
+                status = _ROBOT_STATUS.get(
+                    (status_el.get("status") or "").upper())
+                if not status:
+                    continue
+                secs = _clean_seconds(status_el.get("elapsed"))
+                if not secs:
+                    try:
+                        fmt = "%Y%m%d %H:%M:%S.%f"
+                        secs = _clean_seconds(
+                            (datetime.strptime(status_el.get("endtime"), fmt)
+                             - datetime.strptime(status_el.get("starttime"),
+                                                 fmt)).total_seconds())
+                    except (TypeError, ValueError):
+                        secs = 0.0
+                out.append(("::".join(here + [tname]), status, secs))
+
+    for child in root:
+        if _local(child.tag) == "suite":
+            walk(child, [])
     return out
 
 _CTRF_STATUS = {"passed": "pass", "failed": "fail", "skipped": "skip",
@@ -643,6 +695,8 @@ def parse_run_list(path):
     root = ET.parse(path).getroot()
     if _local(root.tag) == "testng-results":
         return _testng_cases(root)
+    if _local(root.tag) == "robot":
+        return _robot_cases(root)
     for case in root.iter():
         dotnet = _dotnet_case(case)
         if dotnet:
@@ -701,6 +755,9 @@ AUTODETECT_PATTERNS = (
     "spec/reports/**/*.xml", "tmp/rspec/**/*.xml", "results/**/*.xml",
     # TestNG default output dir + its results file anywhere.
     "test-output/**/testng-results.xml", "**/testng-results.xml",
+    # Robot Framework: output.xml in the working dir or --outputdir.
+    "output.xml", "output/output.xml", "robot-results/output.xml",
+    "**/robot-results/output.xml",
     "artifacts/**/*.xml", "cypress/results/**/*.xml",
     "**/test-results/**/*.xml",
     # .NET: dotnet test writes TRX (and NUnit/xUnit XML via loggers)
@@ -830,6 +887,9 @@ def no_results_report(unmatched, bad, attribution=True):
         "as-is",
         "- Cucumber: `--format json:reports/cucumber.json` — read "
         "as-is, failed hooks fail the scenario",
+        "- Robot Framework: nothing to change — `output.xml` (or "
+        "`results/output.xml` with `--outputdir results`) is read "
+        "as-is, keyword steps are not counted as tests",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "

@@ -11,7 +11,7 @@ exactly which tests are flaky, what each one costs in reruns and minutes,
 and quarantines them before they block the next merge.
 
 - Free open-source GitHub Action, runs inside your CI
-- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/Allure JSON, TAP, TestNG XML, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
+- Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/Mochawesome/RSpec/Cucumber/Flutter/Allure JSON, TAP, TestNG/Robot Framework XML, `go test -json`, .NET TRX/NUnit/xUnit and CTRF, auto-detected. No source code, logs or secrets leave your repo
 - Flat pricing by test results, never per committer: $19 / $49 / $99 per month
 - Deterministic statistics. No AI wrapper, no black box
 
@@ -40,6 +40,7 @@ runners' native JSON is read as-is — no extra dependency):
 | Cucumber | `--format json:reports/cucumber.json` — read as-is, failed hooks fail the scenario, undefined steps are skips not passes |
 | TestNG | Nothing to change — `test-output/testng-results.xml` is read as-is, retried attempts count as flake signal, config methods ignored |
 | Allure | Nothing to change — `allure-results/*-result.json` is read as-is, broken counts as fail, retries keep flake signal |
+| Robot Framework | Nothing to change — `output.xml` / `results/output.xml` is read as-is, keyword steps are not counted as tests, merged reruns keep flake signal |
 | CTRF | Already emitting `ctrf/ctrf-report.json` (Playwright/Jest/Vitest/Cypress CTRF reporters)? Nothing to change — it is auto-detected |
 
 That is the whole install. FlakeLedger auto-detects results in the usual
