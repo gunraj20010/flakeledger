@@ -86,6 +86,7 @@ class TestSite(unittest.TestCase):
                       f"{data['repo_unique_visitors']} unique visitors", page)
         self.assertIn(f"GitHub stars: {data['stars']}", page)
         self.assertIn(f"Revenue: ${data['revenue_usd']}", page)
+        self.assertIn(f"{data['pilot_emails_sent']} total", page)
         self.assertNotIn("300 installs, 40 private trials", page)
         self.assertIn("25 Jan 2027", page)
 
