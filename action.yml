@@ -1,5 +1,5 @@
 name: FlakeLedger
-description: Flaky reruns+minutes: JUnit/Jest/Playwright/pytest/Mocha/RSpec/Cucumber/TAP/TestNG/Allure/Robot/Newman/TeamCity/CTRF.
+description: Flaky reruns+minutes from JUnit/Jest/Playwright/pytest/Mocha/RSpec/TAP/TestNG/Allure/Robot/Newman/TeamCity/CTRF.
 inputs:
   junit-glob:
     description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/pytest/Mocha/Mochawesome/RSpec/Cucumber/Flutter/TestNG/TAP/Allure/Robot/Newman/TeamCity/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"

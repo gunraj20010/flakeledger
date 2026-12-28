@@ -266,6 +266,7 @@ class TestGithubOutputs(unittest.TestCase):
                     for l in yml.splitlines()
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
+        self.assertNotIn(": ", desc)  # unquoted colon breaks action.yml YAML
         for fmt in ("JUnit", "Jest", "Playwright", "pytest", "Mocha",
                     "RSpec", "Cucumber", "TAP", "TestNG", "Allure",
                     "Robot", "Newman", "TeamCity", "CTRF"):
