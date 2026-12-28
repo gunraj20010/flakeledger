@@ -310,9 +310,69 @@ def _parse_rspec(path):
         raise ValueError("not an RSpec JSON report")
     return out
 
+_DART_STATUS = {"success": "pass", "failure": "fail", "error": "fail"}
+
+def _parse_dart_json(path):
+    """Dart/Flutter native JSON reporter (`flutter test --file-reporter
+    json:test-results/flutter.json`, `dart test --file-reporter
+    json:...`): NDJSON events — suite{id,path}, testStart{test{id,name,
+    suiteID}}, testDone{testID,result success/failure/error,hidden,
+    skipped,retried}, each stamped with elapsed `time` ms. Read as-is
+    so Flutter teams need no JUnit converter package. Hidden loading
+    tests are dropped; a pass with retried=true but no earlier failed
+    attempt in the stream gets one emitted before it, so retry-pass
+    stays the flake signal. Print garbage before a line's first '{'
+    is skipped. Raises ValueError when no test events are present."""
+    suites, tests, out, failed = {}, {}, [], set()
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            brace = line.find("{")
+            if brace < 0:
+                continue
+            try:
+                ev = json.loads(line[brace:])
+            except ValueError:
+                continue
+            if not isinstance(ev, dict):
+                continue
+            kind = ev.get("type")
+            if kind == "suite" and isinstance(ev.get("suite"), dict):
+                suites[ev["suite"].get("id")] = _path_tail(
+                    ev["suite"].get("path"))
+            elif kind == "testStart" and isinstance(ev.get("test"), dict):
+                t = ev["test"]
+                tests[t.get("id")] = (t.get("name") or "",
+                                      suites.get(t.get("suiteID"), ""),
+                                      ev.get("time"))
+            elif kind == "testDone":
+                name, suite, started = tests.get(ev.get("testID"),
+                                                 ("", "", None))
+                if not name or ev.get("hidden"):
+                    continue
+                status = "skip" if ev.get("skipped") else _DART_STATUS.get(
+                    str(ev.get("result") or "").lower())
+                if not status:
+                    continue
+                tid = f"{suite}::{name}" if suite else str(name)
+                try:
+                    secs = _clean_seconds(
+                        (float(ev.get("time")) - float(started)) / 1000.0)
+                except (TypeError, ValueError):
+                    secs = 0.0
+                if status != "skip" and ev.get("retried") \
+                        and tid not in failed:
+                    out.append((tid, "fail", secs))
+                if status == "fail":
+                    failed.add(tid)
+                out.append((tid, status, secs))
+    if not out:
+        raise ValueError("not a Dart/Flutter JSON report")
+    return out
+
 def _parse_json_file(path):
     for parser in (_parse_ctrf, _parse_jest_vitest, _parse_playwright,
-                   _parse_mocha, _parse_rspec, _parse_go_json):
+                   _parse_mocha, _parse_rspec, _parse_dart_json,
+                   _parse_go_json):
         try:
             return parser(path)
         except ValueError:
@@ -399,6 +459,8 @@ AUTODETECT_PATTERNS = (
     # Jest/Vitest/Playwright native JSON reporters, read as-is.
     "**/jest*.json", "**/vitest*.json", "**/playwright-results.json",
     "**/mocha*.json", "**/rspec*.json",
+    # Dart/Flutter: --file-reporter json:test-results/flutter.json.
+    "**/flutter*.json", "**/dart-test*.json",
     "spec/reports/**/*.json",
     "results.json",
 )
@@ -494,6 +556,9 @@ def no_results_report(unmatched, bad, attribution=True):
         "— read as-is, retries kept as flake signal",
         "- RSpec: `rspec --format json --out test-results/rspec.json` "
         "— read as-is, no rspec_junit_formatter gem needed",
+        "- Flutter/Dart: `flutter test --file-reporter "
+        "json:test-results/flutter.json` — read as-is, retries kept "
+        "as flake signal",
         "- Maven/Gradle: Surefire/Gradle test reports are JUnit already "
         "and auto-detected.",
         "- .NET: `dotnet test --logger:\"trx;LogFileName=results.trx\"` "

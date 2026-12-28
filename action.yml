@@ -1,8 +1,8 @@
 name: FlakeLedger
-description: Rank flaky tests and wasted Actions minutes from JUnit or native Jest/Vitest/Playwright/Mocha/RSpec/Go/.NET/CTRF results.
+description: Price flaky tests in wasted Actions minutes from JUnit or native Jest/Vitest/Playwright/Mocha/RSpec/Flutter/Go/.NET/CTRF.
 inputs:
   junit-glob:
-    description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/Mocha/RSpec/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"
+    description: "Glob of test-result files (JUnit XML or native Jest/Vitest/Playwright/Mocha/RSpec/Flutter/Go/.NET/CTRF), one per run, oldest first. Omit to auto-detect common locations (test-results/, reports/, Maven/Gradle dirs)"
     required: false
     default: ""
   strict:

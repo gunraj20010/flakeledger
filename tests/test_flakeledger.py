@@ -267,7 +267,7 @@ class TestGithubOutputs(unittest.TestCase):
                     if l.startswith("description:"))
         self.assertLess(len(desc), 125)
         for fmt in ("JUnit", "Jest", "Vitest", "Playwright", "Mocha",
-                    "RSpec", "Go", ".NET", "CTRF"):
+                    "RSpec", "Flutter", "Go", ".NET", "CTRF"):
             self.assertIn(fmt, desc)
 
 
@@ -1055,6 +1055,73 @@ class TestRSpecJsonFormat(unittest.TestCase):
                 ("test-results/rspec.json",
                  '{"summary": {}, "examples": [{}]}'),
                 ("rspec.json", '{"examples": []}')]:
+            path = self.write(name, body)
+            good, bad = flakeledger.parseable_files([path])
+            self.assertEqual((good, bad), ([], [path]), name)
+
+
+class TestDartFlutterJsonFormat(unittest.TestCase):
+    """Dart/Flutter native JSON (`--file-reporter json:...`) previously
+    read as 'no results found' unless a JUnit converter was added."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def write(self, name, body):
+        path = os.path.join(self.dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(body)
+        return path
+
+    def test_statuses_hidden_skipped_retried_and_garbage(self):
+        events = [
+            {"type": "start", "time": 0},
+            {"type": "suite", "time": 1, "suite": {
+                "id": 0, "platform": "vm",
+                "path": "/home/runner/app/test/login_test.dart"}},
+            {"type": "testStart", "time": 10, "test": {
+                "id": 1, "name": "loading login_test.dart",
+                "suiteID": 0, "groupIDs": []}},
+            {"type": "testDone", "time": 900, "testID": 1,
+             "result": "success", "hidden": True, "skipped": False},
+            {"type": "testStart", "time": 1000, "test": {
+                "id": 2, "name": "login works", "suiteID": 0,
+                "groupIDs": []}},
+            {"type": "testDone", "time": 2500, "testID": 2,
+             "result": "success", "hidden": False, "skipped": False,
+             "retried": True},
+            {"type": "testStart", "time": 2600, "test": {
+                "id": 3, "name": "login rejects bad password",
+                "suiteID": 0, "groupIDs": []}},
+            {"type": "testDone", "time": 3000, "testID": 3,
+             "result": "failure", "hidden": False, "skipped": False},
+            {"type": "testStart", "time": 3100, "test": {
+                "id": 4, "name": "later", "suiteID": 0, "groupIDs": []}},
+            {"type": "testDone", "time": 3100, "testID": 4,
+             "result": "success", "hidden": False, "skipped": True},
+            {"type": "done", "time": 3200, "success": False},
+        ]
+        body = "print garbage\n" + "\n".join(
+            json.dumps(e) for e in events) + "\n"
+        path = self.write("test-results/flutter.json", body)
+        self.assertEqual(flakeledger.parse_run_list(path), [
+            ("test/login_test.dart::login works", "fail", 1.5),
+            ("test/login_test.dart::login works", "pass", 1.5),
+            ("test/login_test.dart::login rejects bad password",
+             "fail", 0.4),
+            ("test/login_test.dart::later", "skip", 0.0)])
+        self.assertEqual(flakeledger.autodetect_junit_files(self.dir),
+                         [path])
+        self.assertTrue(any(r["flaky"]
+                            for r in flakeledger.analyse([path])))
+
+    def test_dart_shaped_non_results_are_not_runs(self):
+        for name, body in [
+                ("test-results/flutter.json",
+                 '{"type": "done", "success": true}\n'),
+                ("flutter.json", '{"type": "testDone", "testID": 9,'
+                 ' "result": "success"}\n')]:
             path = self.write(name, body)
             good, bad = flakeledger.parseable_files([path])
             self.assertEqual((good, bad), ([], [path]), name)
