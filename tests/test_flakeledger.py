@@ -689,6 +689,28 @@ class TestRealWorldJUnit(unittest.TestCase):
         self.assertIn("1 failing in the latest run", md)
         self.assertIn("| `S::slow` | 120.0 | 75% |", md)
 
+    def test_always_failing_named_broken_not_flaky(self):
+        # Never-passed tests are not flaky, so they were invisible in the
+        # default report: a real red read as "no flaky tests". They must
+        # be named as broken (never quarantine), but a single first
+        # failure is not enough evidence to call a test broken.
+        def row(name, runs, fails):
+            return {"test": name, "runs": runs, "fails": fails,
+                    "passes": runs - fails, "flaky": 0 < fails < runs,
+                    "transitions": 0, "fail_rate": fails / runs,
+                    "avg_seconds": 10, "last_status":
+                    "fail" if fails else "pass", "last_seconds": 10,
+                    "wasted_minutes_est": 0, "wasted_usd_est": 0}
+        md = flakeledger.report_md(
+            [row("S::broken", 6, 6), row("S::new_fail", 1, 1),
+             row("S::ok", 6, 0)], 6)
+        self.assertIn("Always failing (broken, not flaky)", md)
+        self.assertIn("`S::broken` — failed 6/6 runs", md)
+        self.assertNotIn("S::new_fail` — failed", md)
+        quarantine = [ln for ln in md.splitlines()
+                      if ln.startswith("Quarantine candidates")][0]
+        self.assertNotIn("S::broken", quarantine)
+
     def test_report_without_timing_data_omits_slowest(self):
         rows = [{"test": "S::t", "runs": 1, "fails": 0, "passes": 1,
                  "flaky": False, "transitions": 0, "fail_rate": 0,

@@ -813,6 +813,26 @@ def report_md(rows, n_runs, attribution=True):
         lines.append("| _No flaky tests detected in these runs_ | | | | | |")
     lines += ["", "Quarantine candidates (flaky, fail rate >= 10%, >= 5 runs): "
               + (", ".join(f"`{_md_cell(r['test'])}`" for r in flaky if r["fail_rate"] >= 0.10 and r["runs"] >= 5) or "none")]
+    # Always-failing tests are not flaky (never passed), so they never
+    # appeared above: a repo whose red is real read as "no flaky tests"
+    # with the broken tests invisible unless the opt-in PR comment was on.
+    # Name them separately -- broken, not flaky, never quarantine fodder.
+    # >= 2 observations so a first-sighting failure is not called broken.
+    broken = sorted((r for r in rows
+                     if r["runs"] >= 2 and r["fails"] == r["runs"]),
+                    key=lambda r: -(r["fails"] * r["avg_seconds"]))
+    if broken:
+        lines += ["", "## Always failing (broken, not flaky)",
+                  "Failed every recorded run, so rerunning will not turn "
+                  "these green and quarantining them would hide a real "
+                  "failure. Fix or delete:", ""]
+        for r in broken[:25]:
+            lines.append(f"- `{_md_cell(r['test'])}` — failed "
+                         f"{r['fails']}/{r['runs']} runs, "
+                         f"avg {r['avg_seconds']}s")
+        if len(broken) > 25:
+            lines.append(f"- …and {len(broken) - 25} more always-failing "
+                         "tests.")
     # First-run value: flake detection needs history, so a brand-new install
     # would otherwise report only zeroes and get removed before run 5. The
     # slowest tests and their share of test time are real from run 1.
