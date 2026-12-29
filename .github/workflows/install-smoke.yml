@@ -1,0 +1,38 @@
+name: Install smoke test (published @v1)
+
+# CI dogfoods the local action (uses: ./), which cannot catch a broken
+# published tag. This workflow installs FlakeLedger exactly as the README
+# and landing page tell users to, so a bad v1 tag fails here first.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "action.yml"
+      - "flakeledger.py"
+      - ".github/workflows/install-smoke.yml"
+  schedule:
+    - cron: "17 3 * * 1" # weekly, catches tag/registry breakage
+  workflow_dispatch:
+
+jobs:
+  install-as-user:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FlakeLedger as a user would
+        id: flakeledger
+        uses: gunraj20010/flakeledger@v1
+        if: always()
+        with:
+          junit-glob: "examples/run-*.xml"
+      - name: Outputs must be populated numbers
+        run: |
+          for v in "${{ steps.flakeledger.outputs.flaky-count }}" \
+                   "${{ steps.flakeledger.outputs.quarantine-count }}" \
+                   "${{ steps.flakeledger.outputs.wasted-minutes-est }}" \
+                   "${{ steps.flakeledger.outputs.wasted-usd-est }}"; do
+            case "$v" in
+              ''|*[!0-9.]*) echo "non-numeric output: '$v'"; exit 1 ;;
+            esac
+          done
+          echo "flaky=${{ steps.flakeledger.outputs.flaky-count }} quarantine=${{ steps.flakeledger.outputs.quarantine-count }} wasted-min=${{ steps.flakeledger.outputs.wasted-minutes-est }} wasted-usd=${{ steps.flakeledger.outputs.wasted-usd-est }}"
