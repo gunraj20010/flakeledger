@@ -153,6 +153,25 @@ class TestSite(unittest.TestCase):
                        'rel="canonical"', 'property="og:image"'):
             self.assertIn(needle, text, f"site/index.html missing {needle}")
 
+    def test_every_page_has_favicon(self):
+        # No favicon meant /favicon.ico 404ed and every tab, bookmark
+        # and search result rendered with a blank generic icon.
+        self.assertTrue((DOCS / "assets/logo.svg").exists())
+        for p in self.pages():
+            self.assertIn('<link rel="icon" href="assets/logo.svg"',
+                          p.read_text(), f"{p.name} missing favicon")
+
+    def test_landing_shows_how_to_enable_pr_verdict(self):
+        # Landing sells "tells each PR whether a red build is real",
+        # but pr-comment is opt-in and needs pull-requests: write —
+        # without the snippet a one-line installer never sees the
+        # headline feature and assumes it does not work.
+        text = (DOCS / "index.html").read_text()
+        for needle in ("pull-requests: write", 'pr-comment: "true"',
+                       "github-token: ${{ secrets.GITHUB_TOKEN }}",
+                       "updated in place"):
+            self.assertIn(needle, text, f"landing missing {needle}")
+
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
         # `git add .` must never publish checkout/distribution strategy

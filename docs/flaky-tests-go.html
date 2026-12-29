@@ -13,7 +13,7 @@ table{border-collapse:collapse}td,th{border:1px solid #ddd;padding:6px 10px;text
 {"@type":"Question","name":"Does the Go test cache hide flaky tests?","acceptedAnswer":{"@type":"Answer","text":"It can. A cached pass is replayed without rerunning the test, so a flaky test may look stable. Run with -count=1 in CI to disable result caching for the packages under test."}}]}
 </script>
 <link rel="canonical" href="https://gunraj20010.github.io/flakeledger/flaky-tests-go.html"><meta property="og:image" content="https://gunraj20010.github.io/flakeledger/assets/ph-1-waste-report.png"><meta name="twitter:card" content="summary_large_image">
-</head><body>
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml"></head><body>
 <h1>Flaky Go tests in GitHub Actions: a field guide</h1>
 <p>Go suites flake in familiar ways: a race that only loses under load, two
 parallel tests binding the same port, an assertion that assumes map
