@@ -172,6 +172,13 @@ class TestSite(unittest.TestCase):
                        'rel="canonical"', 'property="og:image"'):
             self.assertIn(needle, text, f"site/index.html missing {needle}")
 
+    def test_readme_links_discussions(self):
+        # Landing + site copy link Discussions; the README (what the
+        # Marketplace renders) did not, so installers had no Q&A path.
+        readme = (DOCS.parent / "README.md").read_text()
+        self.assertIn("https://github.com/gunraj20010/flakeledger/discussions",
+                      readme)
+
     def test_every_page_has_install_snippet(self):
         # metrics.html (linked from README badge + awesome PR bodies) and
         # waste-report-example.html (the shareable viral artifact) were

@@ -193,7 +193,8 @@ for JSON), `GET /health` is public. Stdlib Python + SQLite, no dependencies.
 **Free pilot API key:** [request one](https://github.com/gunraj20010/flakeledger/issues/new?template=hosted-pilot.yml)
 (no card; a per-repo key is issued privately — never paste a secret into
 the public issue). Install not finding results?
-[Get install help](https://github.com/gunraj20010/flakeledger/issues/new?template=install-help.yml).
+[Get install help](https://github.com/gunraj20010/flakeledger/issues/new?template=install-help.yml). Questions or results to share?
+[Discussions](https://github.com/gunraj20010/flakeledger/discussions).
 
 Deploy: see **[DEPLOY.md](DEPLOY.md)** — Railway Free is the recommended
 $0 host (no card, persistent volume); `Dockerfile`, `railway.json`, `fly.toml`
