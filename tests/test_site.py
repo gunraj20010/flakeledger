@@ -200,6 +200,33 @@ class TestSite(unittest.TestCase):
                      ".flakeledger/", "flakeledger-quarantine.json"):
             self.assertIn(name, ignored, f".gitignore missing {name}")
 
+    def test_trust_docs_match_shipped_product(self):
+        # Hosted upload/dashboard and the metrics page shipped, but the
+        # trust docs still called them [planned], SECURITY.md pointed at
+        # a fake .example address and a non-existent fail-on-error input,
+        # and the repo had no contributing/conduct/PR template (community
+        # health 57%). Guard against the docs drifting behind the product.
+        root = DOCS.parent
+        for name in ("SECURITY.md", "PRIVACY.md", "TRUST.md"):
+            text = (root / name).read_text()
+            self.assertNotIn(".example", text, name)
+            self.assertNotIn("fail-on-error", text, name)
+            self.assertIn("upload: true", text, name)
+        self.assertNotIn("hosted upload described here is **[planned]**",
+                         (root / "PRIVACY.md").read_text())
+        self.assertNotIn("Public metrics page spec [planned]",
+                         (root / "TRUST.md").read_text())
+        for rel in ("CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
+                    ".github/pull_request_template.md",
+                    ".github/dependabot.yml"):
+            self.assertTrue((root / rel).exists(), f"missing {rel}")
+        # Install-help form must offer every shipped format family, not
+        # just the JUnit-era runners.
+        form = (root / ".github/ISSUE_TEMPLATE/install-help.yml").read_text()
+        for runner in ("RSpec", "Mocha", ".NET", "TAP", "TestNG", "Allure",
+                       "Robot Framework", "Newman", "TeamCity", "CTRF"):
+            self.assertIn(runner, form, f"install-help missing {runner}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -6,9 +6,9 @@ code you can read, running in your CI, sending a payload you can preview,
 with public numbers including the bad ones.
 
 Status honesty: the Action runs locally and sends nothing anywhere unless
-you explicitly set `upload: true`. Payload preview/dry-run and hash mode
-are shipped (see below). The hosted dashboard is still the design
-commitment we will ship against. Anything not yet live is marked **[planned]**.
+you explicitly set `upload: true`. Payload preview/dry-run, hash mode
+and the hosted dashboard (opt-in ingest, per-repo API key) are shipped.
+Anything not yet live is marked **[planned]**.
 
 ## The trust stack
 
@@ -76,7 +76,12 @@ launch, a lawyer should confirm: licence compatibility of every bundled
 dependency, trademark/name clearance for "FlakeLedger", and whether a
 lightweight CLA or DCO is wanted once outside contributors arrive.
 
-## Public metrics page spec [planned]
+## Public metrics page (live)
+
+Current numbers are published at
+https://gunraj20010.github.io/flakeledger/metrics.html (machine-readable:
+metrics.json), updated by hand from GitHub/records. The fuller monthly
+spec below is the commitment as the numbers grow.
 
 Published monthly at `/metrics`, updated by the 5th, numbers as of month
 end, definitions fixed in this repo so they can't quietly move:

@@ -21,7 +21,19 @@ body:
         - Cypress
         - Go (gotestsum)
         - Maven / Gradle
-        - Other JUnit emitter
+        - Mocha / Mochawesome
+        - RSpec
+        - Cucumber
+        - Flutter / Dart
+        - .NET (TRX / NUnit / xUnit)
+        - TAP (node --test / AVA / tape)
+        - TestNG
+        - Allure
+        - Robot Framework
+        - Newman / Postman
+        - TeamCity
+        - CTRF
+        - Other
     validations:
       required: true
   - type: textarea

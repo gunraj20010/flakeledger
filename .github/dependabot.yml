@@ -1,0 +1,8 @@
+# The client is stdlib-only; the only third-party code in this repo's
+# own workflows is GitHub Actions. Keep those current.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

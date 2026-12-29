@@ -1,9 +1,10 @@
 # Privacy — exact payload, retention, deletion
 
-Plain-language summary first, spec after. Status honesty: today the
-FlakeLedger Action runs fully locally and **sends nothing anywhere**. The
-hosted upload described here is **[planned]**; this document is the
-commitment it will ship against. This is a product spec, not a legal
+Plain-language summary first, spec after. Status honesty: the
+FlakeLedger Action runs fully locally and **sends nothing anywhere**
+unless you explicitly set `upload: true` with an `upload-url`. Hosted
+upload is live on that opt-in basis; account/billing items below are
+still **[planned]**. This is a product spec, not a legal
 privacy policy — the enforceable policy needs lawyer review before
 charging money (flagged at the end).
 
@@ -20,7 +21,7 @@ charging money (flagged at the end).
   model), and benchmarks are aggregates only.
 - Delete everything, any time, with a stated timeline.
 
-## Exact payload spec [planned upload mode]
+## Exact payload spec (upload mode, opt-in)
 
 Per test result, the client sends only:
 
@@ -57,6 +58,10 @@ credentials, customer data from fixtures, and internal hostnames. A
 flaky-test ledger does not need them, so it never touches them.
 
 ## Account data [planned]
+
+There are no user accounts or billing yet: hosted API keys are issued
+manually on request (repo issue form), and no payment details are
+collected. When accounts launch:
 
 - Email address (login, billing, incident notices), team name, plan.
 - Payment details are handled by the payment processor; card numbers
@@ -100,9 +105,10 @@ the product. Consent/opt-out wording needs lawyer review before launch.
 
 ## Subprocessors [planned]
 
-Published list before launch, kept current in this file: hosting
-provider, payment processor, transactional email sender, status-page
-provider. No AI processors. No analytics/advertising subprocessors.
+Live today: Railway (hosted ingest/dashboard hosting). No payment
+processor, transactional email sender or status-page provider yet —
+each is added to this list before it is used. No AI processors. No
+analytics/advertising subprocessors.
 Changes announced in the changelog at least 14 days before taking
 effect for existing teams.
 
