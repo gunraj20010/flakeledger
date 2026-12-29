@@ -78,7 +78,7 @@ runs:
     # restore-keys so existing installs migrate their history once.
     - if: inputs.history != 'false'
       continue-on-error: true
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: .flakeledger/history.json
         key: flakeledger-history-${{ github.ref_name }}-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}
@@ -149,7 +149,7 @@ runs:
         fi
     - if: always() && inputs.history != 'false'
       continue-on-error: true
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: .flakeledger/history.json
         key: flakeledger-history-${{ github.ref_name }}-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_id }}
