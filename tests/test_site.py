@@ -31,6 +31,25 @@ class TestSite(unittest.TestCase):
                           text, f"{p.name} missing og:image")
             self.assertIn('name="twitter:card"', text, p.name)
 
+    def test_every_page_has_og_title_description_url(self):
+        # og:image alone still renders a bare card on Slack/Discord/
+        # LinkedIn: those scrapers need og:title, and og:url must
+        # match the canonical or shares split across URLs.
+        for p in self.pages():
+            text = p.read_text()
+            og_title = re.search(
+                r'<meta property="og:title" content="([^"]+)">', text)
+            self.assertIsNotNone(og_title, f"{p.name} missing og:title")
+            self.assertRegex(
+                text, r'<meta property="og:description" content="[^"]+">',
+                f"{p.name} missing og:description")
+            canon = re.search(r'<link rel="canonical" href="([^"]+)">', text)
+            og_url = re.search(
+                r'<meta property="og:url" content="([^"]*)">', text)
+            self.assertIsNotNone(og_url, f"{p.name} missing og:url")
+            self.assertEqual(og_url.group(1), canon.group(1),
+                             f"{p.name} og:url != canonical")
+
     def test_sitemap_covers_every_page(self):
         sitemap = (DOCS / "sitemap.xml").read_text()
         for p in self.pages():
