@@ -153,6 +153,14 @@ class TestSite(unittest.TestCase):
                        'rel="canonical"', 'property="og:image"'):
             self.assertIn(needle, text, f"site/index.html missing {needle}")
 
+    def test_every_page_has_install_snippet(self):
+        # metrics.html (linked from README badge + awesome PR bodies) and
+        # waste-report-example.html (the shareable viral artifact) were
+        # the only pages with no install path — arrivals dead-ended.
+        for p in self.pages():
+            self.assertIn("gunraj20010/flakeledger@v1", p.read_text(),
+                          f"{p.name} missing install snippet")
+
     def test_every_page_has_favicon(self):
         # No favicon meant /favicon.ico 404ed and every tab, bookmark
         # and search result rendered with a blank generic icon.
