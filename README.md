@@ -84,6 +84,30 @@ numeric only, no test names:
 Outputs: `flaky-count`, `quarantine-count`, `wasted-minutes-est`,
 `wasted-usd-est`.
 
+## Inputs reference
+
+Every input is optional; the defaults give the zero-config install above.
+
+| Input | Default | What it does |
+|---|---|---|
+| `junit-glob` | auto-detect | Glob of test-result files, one per run, oldest first |
+| `strict` | `"false"` | Fail the step when no usable results are found |
+| `history` | `"true"` | Remember prior runs via your repo's Actions cache |
+| `minute-rate` | `"0.006"` | USD per CI minute for the waste estimate — set your runner's real rate so the $ figure is yours, not GitHub's list price |
+| `preview` | `"true"` | Sample the exact upload payload in the job summary, send nothing |
+| `upload` | `"false"` | Opt-in upload of the previewed payload; nothing is sent unless true |
+| `upload-url` | — | Hosted-dashboard ingest URL (required when `upload` is true) |
+| `api-key` | — | Hosted-dashboard API key, pass from a secret |
+| `hash-names` | `"false"` | Replace test ids in the payload with salted SHA-256 hashes |
+| `hash-salt` | — | Salt for `hash-names`; pass from a secret, keep it stable |
+| `pr-comment` | `"false"` | Post/update one "is this red real?" verdict comment on the PR |
+| `pr-number` | from event | PR number for `pr-comment` when the event payload has none (e.g. `workflow_run`) |
+| `history-file` | prior result files | JSON history file for the verdict |
+| `annotations` | `"true"` | `::warning::` annotations for quarantine candidates in the Checks tab |
+| `attribution` | `"true"` | One-line FlakeLedger footer on the report/PR comment |
+| `flake-threshold` | `"0.10"` | Flake probability at/above which a failure counts as likely-flake |
+| `github-token` | — | Token for `pr-comment`; pass `secrets.GITHUB_TOKEN` |
+
 ## Payload preview, opt-in upload, hash mode
 
 By default the Action is a dry-run: it prints a sample of the exact upload

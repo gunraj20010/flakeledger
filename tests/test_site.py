@@ -172,6 +172,23 @@ class TestSite(unittest.TestCase):
                        "updated in place"):
             self.assertIn(needle, text, f"landing missing {needle}")
 
+    def test_readme_documents_every_action_input_and_output(self):
+        # minute-rate sets the headline $ waste figure and pr-number
+        # unblocks workflow_run installs, yet neither was in the README
+        # the Marketplace renders. Every action.yml input/output must
+        # be documented there so the reference cannot drift again.
+        root = DOCS.parent
+        action = (root / "action.yml").read_text()
+        readme = (root / "README.md").read_text()
+        for section in ("inputs", "outputs"):
+            block = re.search(rf"^{section}:\n(.*?)(?=^\w)", action,
+                              re.M | re.S).group(1)
+            names = re.findall(r"^  ([\w-]+):", block, re.M)
+            self.assertTrue(names, f"no {section} parsed from action.yml")
+            for name in names:
+                self.assertIn(f"`{name}`", readme,
+                              f"README missing {section[:-1]} {name}")
+
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
         # `git add .` must never publish checkout/distribution strategy
