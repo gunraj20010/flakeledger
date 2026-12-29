@@ -75,6 +75,14 @@ class TestServer(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn("gunraj20010/flakeledger@v1", body)
         self.assertIn("/report/", body)
+        # Hosted root is a conversion surface linked from landing/README:
+        # it must not lead with $19 as if the Action were paywalled, nor
+        # dead-end without example/metrics/help links or a favicon.
+        for needle in ("$0 for public", "waste-report-example.html",
+                       "metrics.html", "template=install-help.yml",
+                       "discussions", 'rel="icon"'):
+            self.assertIn(needle, body, f"hosted root missing {needle}")
+        self.assertLess(body.index("$0"), body.index("$19"))
 
     def test_07_action_record_list_ingest(self):
         # SYNTHETIC: the Action's exact 9-field payload, 2 runs grouped.

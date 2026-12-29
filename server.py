@@ -372,6 +372,8 @@ secrets. <a href="?format=json">JSON</a></p>
 ROOT_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlakeLedger — the reliability ledger for agent-written code</title>
+<meta name="description" content="$0 for public repos: free open-source GitHub Action that ranks flaky tests by reruns and CI minutes burned. Hosted history flat, never per committer.">
+<link rel="icon" href="https://gunraj20010.github.io/flakeledger/assets/logo.svg" type="image/svg+xml">
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:48px auto;
 padding:0 20px;color:#111;line-height:1.55}code,pre{background:#f4f4f4;
 border-radius:6px}pre{padding:14px;overflow-x:auto}.muted{color:#555}</style>
@@ -391,12 +393,18 @@ flakes surface from run 2.</p>
 <code>upload: "true"</code> and an API key to send the exact 9-field payload
 previewed in your job summary here, then read your ranked waste report at
 <code>/report/&lt;owner&gt;/&lt;repo&gt;</code> (your browser will prompt:
-username anything, password is your API key). Flat $19 / $49 / $99 per
-month by test results, never per committer.
+username anything, password is your API key). The Action itself —
+waste report, PR verdict comment, quarantine list — is $0 for public
+repos, forever; paid plans buy hosted history only, flat $19 / $49 /
+$99 per month by test results, never per committer.
 <a href="https://github.com/gunraj20010/flakeledger/issues/new?template=hosted-pilot.yml">Request a free pilot API key</a>
 (no card; issued privately per repo).</p>
 <p><a href="https://gunraj20010.github.io/flakeledger/">Landing + pricing</a>
+· <a href="https://gunraj20010.github.io/flakeledger/waste-report-example.html">Example waste report</a>
+· <a href="https://gunraj20010.github.io/flakeledger/metrics.html">Public metrics</a>
 · <a href="https://github.com/gunraj20010/flakeledger">GitHub</a>
+· <a href="https://github.com/gunraj20010/flakeledger/issues/new?template=install-help.yml">Install help</a>
+· <a href="https://github.com/gunraj20010/flakeledger/discussions">Discussions</a>
 · <a href="/health">Health</a></p>
 <p class="muted">Built in public. Metrics, pricing and roadmap are public —
 if the numbers are bad, you will see that too.</p>
