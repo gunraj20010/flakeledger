@@ -373,6 +373,10 @@ ROOT_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FlakeLedger — the reliability ledger for agent-written code</title>
 <meta name="description" content="$0 for public repos: free open-source GitHub Action that ranks flaky tests by reruns and CI minutes burned. Hosted history flat, never per committer.">
+<meta property="og:title" content="FlakeLedger — price every flaky test in reruns and CI minutes">
+<meta property="og:description" content="$0 for public repos: free open-source GitHub Action that ranks flaky tests by reruns and CI minutes burned. Hosted history flat, never per committer.">
+<meta property="og:type" content="website"><meta property="og:url" content="https://flakeledger-production.up.railway.app/">
+<link rel="canonical" href="https://flakeledger-production.up.railway.app/"><meta property="og:image" content="https://gunraj20010.github.io/flakeledger/assets/ph-1-waste-report.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="https://gunraj20010.github.io/flakeledger/assets/logo.svg" type="image/svg+xml">
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:48px auto;
 padding:0 20px;color:#111;line-height:1.55}code,pre{background:#f4f4f4;

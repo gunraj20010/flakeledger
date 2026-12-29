@@ -80,7 +80,10 @@ class TestServer(unittest.TestCase):
         # dead-end without example/metrics/help links or a favicon.
         for needle in ("$0 for public", "waste-report-example.html",
                        "metrics.html", "template=install-help.yml",
-                       "discussions", 'rel="icon"'):
+                       "discussions", 'rel="icon"',
+                       'property="og:title"', 'property="og:description"',
+                       'property="og:url"', 'name="twitter:card"',
+                       'rel="canonical"'):
             self.assertIn(needle, body, f"hosted root missing {needle}")
         self.assertLess(body.index("$0"), body.index("$19"))
 
