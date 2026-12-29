@@ -2,6 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlakeLedger — the reliability ledger for agent-written code</title>
 <meta name="description" content="Find the flaky tests burning your GitHub Actions minutes. Open-source Action, no source code leaves your repo, flat pricing.">
+<link rel="canonical" href="https://gunraj20010.github.io/flakeledger/"><meta property="og:image" content="https://gunraj20010.github.io/flakeledger/assets/ph-1-waste-report.png"><meta name="twitter:card" content="summary_large_image">
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:48px 20px;line-height:1.55;color:#111}
 h1{font-size:2.4rem;line-height:1.1}code{background:#f2f2f2;padding:2px 6px;border-radius:4px}
 pre{background:#111;color:#eee;padding:16px;border-radius:8px;overflow:auto}
@@ -15,6 +16,10 @@ reruns burning minutes, merges blocked by noise.</p>
 minutes, and quarantines them before they block the next merge.</p>
 <pre>- uses: gunraj20010/flakeledger@v1
   if: always()</pre>
+<p><a href="https://github.com/gunraj20010/flakeledger">Install free on GitHub</a> ·
+<a href="https://gunraj20010.github.io/flakeledger/waste-report-example.html">Example waste report</a> ·
+<a href="https://gunraj20010.github.io/flakeledger/metrics.html">Public metrics</a></p>
+<p>Reads test results only — JUnit XML, or native Jest/Vitest/Playwright/Mocha/RSpec/Cucumber/Flutter/Allure/pytest/Newman JSON, TeamCity, TAP, TestNG/Robot XML, <code>go test -json</code>, .NET TRX/NUnit/xUnit and CTRF, auto-detected. History builds itself across runs; flakes surface from run 2, quarantine candidates from run 5.</p>
 <ul>
 <li>Open-source Action, runs inside your CI</li>
 <li>Test results only — no source code, logs or secrets leave your repo</li>
@@ -28,6 +33,12 @@ minutes, and quarantines them before they block the next merge.</p>
 <div class="card"><div class="big">$49/mo</div>25 repos, 90-day hosted history and waste report</div>
 <div class="card"><div class="big">$99/mo</div>Unlimited repos, 1-year hosted history, quarantine expiry tracking</div>
 </div>
+<p>Hosted dashboard live at <a href="https://flakeledger-production.up.railway.app/">flakeledger-production.up.railway.app</a>.
+<strong>Free pilot:</strong> <a href="https://github.com/gunraj20010/flakeledger/issues/new?template=hosted-pilot.yml">request a pilot API key</a>
+(no card; never paste a secret into the public issue). Stuck?
+<a href="https://github.com/gunraj20010/flakeledger/issues/new?template=install-help.yml">Install help</a> ·
+<a href="https://github.com/gunraj20010/flakeledger/discussions">Discussions</a></p>
 <p>Built in public by a young founder in Delhi, operated with an AI agent.
-Public metrics. No sales calls, ever — install it and see your own numbers.</p>
+<a href="https://gunraj20010.github.io/flakeledger/metrics.html">Public metrics</a>, including the zeros.
+No sales calls, ever — install it and see your own numbers.</p>
 </body></html>

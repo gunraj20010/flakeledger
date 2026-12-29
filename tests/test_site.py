@@ -69,7 +69,7 @@ class TestSite(unittest.TestCase):
             self.assertTrue(p.exists(), f"missing issue template {name}")
         pilot = (root / ".github/ISSUE_TEMPLATE/hosted-pilot.yml").read_text()
         self.assertIn("never paste a secret", pilot)
-        for rel in ("docs/index.html", "README.md", "server.py"):
+        for rel in ("docs/index.html", "site/index.html", "README.md", "server.py"):
             self.assertIn("template=hosted-pilot.yml",
                           (root / rel).read_text(), f"{rel} missing pilot CTA")
 
@@ -140,6 +140,18 @@ class TestSite(unittest.TestCase):
         for p in self.pages():
             self.assertNotIn("Flat pricing $19/$49/$99", p.read_text(), p.name)
             self.assertNotIn("JUnit test results only", p.read_text(), p.name)
+
+    def test_second_landing_copy_is_not_a_dead_end(self):
+        # site/index.html is a second landing copy kept in sync for
+        # pricing, but it had zero links: no install CTA, example,
+        # metrics, pilot or formats — anyone landing there dead-ended.
+        text = (DOCS.parent / "site/index.html").read_text()
+        for needle in ("https://github.com/gunraj20010/flakeledger",
+                       "waste-report-example.html", "metrics.html",
+                       "template=hosted-pilot.yml", "/discussions",
+                       "Jest", "Playwright", "pytest",
+                       'rel="canonical"', 'property="og:image"'):
+            self.assertIn(needle, text, f"site/index.html missing {needle}")
 
     def test_internal_notes_are_gitignored(self):
         # Internal operating notes sit in this working copy; a stray
